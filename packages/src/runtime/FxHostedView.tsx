@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import type { MaterialConfig, SymbolConfig } from '../effects/catalog';
+import type { Cadence } from '../manifest';
 import type { FxSurfaceShaderEvent } from './FxSurfaceView.types';
 
 /**
@@ -11,6 +12,7 @@ import type { FxSurfaceShaderEvent } from './FxSurfaceView.types';
 export type NativeFxHostedProps = {
   effect?: string;
   intensity?: number;
+  cadence?: Cadence;
   symbolConfig?: SymbolConfig;
   materialConfig?: MaterialConfig;
   /** Fired when the symbol asset is not registered (missing-asset degradation). */

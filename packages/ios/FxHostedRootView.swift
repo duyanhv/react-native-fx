@@ -25,8 +25,8 @@ internal struct FxHostedRootView: View {
   private func colorSchemeFrom(_ scheme: String?) -> ColorScheme? {
     switch scheme {
     case "light": return .light
-    case "dark":  return .dark
-    default:      return nil
+    case "dark": return .dark
+    default: return nil
     }
   }
 
@@ -41,7 +41,13 @@ internal struct FxHostedRootView: View {
       FxMaterialView(intensity: props.intensity, colorScheme: colorSchemeFrom(props.materialConfig?.colorScheme))
     case "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
       "aurora", "noise-field", "plasma", "caustics", "edge-glow":
-      FxShaderView(shaderId: effect, intensity: props.intensity)
+      FxShaderView(
+        shaderId: effect,
+        intensity: props.intensity,
+        presentationLoopDecision: props.presentationLoopDecision,
+        referenceStartTime: props.referenceStartTime,
+        pausedDuration: props.pausedDuration,
+        frozenShaderTime: props.frozenShaderTime)
     default:
       FxEmptyView()
     }
@@ -58,6 +64,10 @@ internal final class FxHostedProps: ObservableObject {
   @Published var intensity: Double = 0.8
   @Published var symbolConfig: SymbolConfig?
   @Published var materialConfig: MaterialConfig?
+  @Published var presentationLoopDecision: FxPresentationLoopDecision = .idle
+  @Published var referenceStartTime = Date().timeIntervalSinceReferenceDate
+  @Published var pausedDuration: TimeInterval = 0
+  @Published var frozenShaderTime: Float = 0
 }
 
 /// An inert placeholder for unknown effect ids.

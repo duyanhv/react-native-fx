@@ -22,7 +22,7 @@ import SwiftUI
 /// `layoutSubviews()` pushes the host layer's `cornerRadius` into the glass surface so
 /// the glass shape tracks late Fabric layout passes without remounting; a radius of 0
 /// falls back to a sharp rectangle.
-internal final class FxHostedView: FxNativeView {
+internal final class FxHostedView: FxNativeView, FxPresentationLoopParticipant {
   // MARK: - Events
 
   internal let onFxTransitionEnd = EventDispatcher()
@@ -38,8 +38,16 @@ internal final class FxHostedView: FxNativeView {
   private var glassSurfaceView: UIView?
   private var pendingEffect: String?
   private var pendingIntensity: Double = 0.8
+  private var pendingCadence: FxPresentationLoopCadence = .staticCadence
   private var pendingSymbolConfig: SymbolConfig?
   private var pendingMaterialConfig: MaterialConfig?
+  private var appliedPresentationLoopDecision: FxPresentationLoopDecision = .idle
+  private var idleBeganAt: TimeInterval?
+
+  internal required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    FxPresentationLoopCoordinator.shared.register(self)
+  }
 
   // MARK: - Props
 
@@ -49,6 +57,10 @@ internal final class FxHostedView: FxNativeView {
 
   internal func setIntensity(_ value: Double) {
     pendingIntensity = value
+  }
+
+  internal func setCadence(_ value: String) {
+    pendingCadence = FxPresentationLoopCadence(rawValue: value) ?? .staticCadence
   }
 
   internal func setSymbolConfig(_ value: SymbolConfig?) {
@@ -82,6 +94,7 @@ internal final class FxHostedView: FxNativeView {
     hostedProps.intensity = pendingIntensity
     hostedProps.symbolConfig = pendingSymbolConfig
     hostedProps.materialConfig = pendingMaterialConfig
+    FxPresentationLoopCoordinator.shared.invalidate(self)
   }
 
   // MARK: - Layout reactivity
@@ -92,6 +105,12 @@ internal final class FxHostedView: FxNativeView {
     if #available(iOS 26.0, *), let surface = glassSurfaceView as? FxGlassSurfaceView {
       surface.setCornerRadius(self.layer.cornerRadius)
     }
+    FxPresentationLoopCoordinator.shared.invalidate(self)
+  }
+
+  internal override func didMoveToWindow() {
+    super.didMoveToWindow()
+    FxPresentationLoopCoordinator.shared.invalidate(self)
   }
 
   // MARK: - Host lifecycle
@@ -150,7 +169,64 @@ internal final class FxHostedView: FxNativeView {
   }
 
   deinit {
+    FxPresentationLoopCoordinator.shared.unregister(self)
     removeHost()
     removeGlassSurface()
+  }
+
+  // MARK: - FxPresentationLoopParticipant
+
+  internal var presentationLoopCadence: FxPresentationLoopCadence {
+    return pendingCadence
+  }
+
+  internal var hasActivePresentationLoop: Bool {
+    guard pendingSymbolConfig == nil, let effect = pendingEffect else {
+      return false
+    }
+    return pendingCadence != .staticCadence && Self.isShaderEffect(effect)
+  }
+
+  internal var isActivelyInteracting: Bool {
+    return false
+  }
+
+  internal var presentationLoopBoundsInWindow: CGRect? {
+    guard window != nil else {
+      return nil
+    }
+    return convert(bounds, to: nil)
+  }
+
+  internal func applyPresentationLoopDecision(_ decision: FxPresentationLoopDecision) {
+    guard appliedPresentationLoopDecision != decision else {
+      return
+    }
+
+    let now = Date().timeIntervalSinceReferenceDate
+    if appliedPresentationLoopDecision == .idle, let idleBeganAt {
+      hostedProps.pausedDuration += now - idleBeganAt
+      self.idleBeganAt = nil
+    }
+
+    if decision == .idle {
+      hostedProps.frozenShaderTime = Float(
+        (now - hostedProps.referenceStartTime - hostedProps.pausedDuration)
+          .truncatingRemainder(dividingBy: 100.0))
+      idleBeganAt = now
+    }
+
+    appliedPresentationLoopDecision = decision
+    hostedProps.presentationLoopDecision = decision
+  }
+
+  private static func isShaderEffect(_ effect: String) -> Bool {
+    switch effect {
+    case "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
+      "aurora", "noise-field", "plasma", "caustics", "edge-glow":
+      return true
+    default:
+      return false
+    }
   }
 }

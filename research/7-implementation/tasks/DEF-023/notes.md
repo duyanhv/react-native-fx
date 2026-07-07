@@ -1,5 +1,48 @@
 # DEF-023 notes
 
+## Unverified claims - 2026-07-07 headless handoff
+
+- iOS device behavior is not device-proven. The expected gate is EX-003 `all-api-chat`, scrolling
+  the runtime diagnostics strip with RN perf monitor open.
+- Visible animation continuity during scroll is not device-proven. The required behavior is that
+  visible ambient animations may throttle but must keep running; freezing visible animations is a
+  failure.
+- Off-viewport shedding, off-window/background pause, and clean resume are not device-proven.
+- The RN perf monitor claim is not device-proven. The device gate must show no UI-FPS halving and
+  JS at 0 ms during scroll.
+- Android coordinator behavior remains unwired by scope; Android only stores private cadence
+  metadata in this slice.
+
+## Headless handoff - 2026-07-07
+
+- Reimplemented the lost iOS slice from the task record with the ratified cadence policy applied
+  from the start.
+- Derived private `cadence` metadata in JS lowering and passed it into hosted and expo-view native
+  hosts.
+- Added iOS `FxPresentationLoopCoordinator` as a weak participant registry and native
+  run/throttle/idle authority. It observes app lifecycle, window/layout visibility, and ancestor
+  scroll pressure, coalesces invalidation to one main-run-loop pass, skips unchanged decisions, and
+  owns no frame-producing APIs.
+- Hooked `FxHostedView` and `FxShaderView` so `.run` uses the normal SwiftUI timeline, `.throttle`
+  uses a lower-frequency periodic timeline with shader time advancing, and `.idle` is the only
+  frozen-time branch.
+- Hooked `FxSurfaceView` so `.run` uses display-rate MTKView scheduling, `.throttle` uses a lower
+  preferred frame rate without pausing, and `.idle` pauses the loop. Active press interaction
+  bypasses scroll demotion.
+- Stored cadence metadata on Android `FxHostedView` and `FxSurfaceView`; coordinator hooks remain
+  unwired.
+- Updated canonical docs: `02` decision 16, `31` pause contract, `36` RT-008 per-view clocks, and
+  `structure.{ios,android}` realization notes.
+- Added focused tests for cadence propagation and the coordinator-owns-no-frame-APIs boundary.
+- Headless gates passed: root `bun install`; packages `bunx tsc --noEmit`, `bun run build`,
+  `bun run lint`, `bun run swift:format`, `bun run swift:lint`, `bun run test`; iOS `pod install`;
+  iOS library and example `xcodebuild`; Android `:react-native-fx:compileDebugKotlin`.
+- Wrote the device scenario in `evidence/headless.md`.
+
+Next: human iOS device gate on EX-003 `all-api-chat`; scroll the runtime diagnostics strip and
+verify no UI-FPS halving, visible animations keep running during scroll, off-viewport surfaces
+shed, background/off-window resume cleanly, and JS stays 0 ms during scroll.
+
 ## Planner session — 2026-07-07
 
 - **Policy question D RESOLVED (maintainer): option 2, extended.** The ratified cadence policy is

@@ -6,13 +6,14 @@ Owns: the lifecycle contract (cross-platform). Mechanics → structure.{ios,andr
 
 ## Why this matters
 
-Two kinds of `expo-view` runtime own **native lifetimes**, so lifecycle is non-optional:
-(1) an interactive **shader surface** owns a GPU surface + frame loop, and (2) the **owned
-content-motion runtime** (`FxAnimationDriver`/`FxPresenceCoordinator`, `34`/`35`) owns
-in-flight animations + coordinator state. Both must **pause off-window and backgrounded**
-and tear down **idempotently and leak-free**. (Hosted effects don't own a loop the same way
-— SwiftUI/Compose manage it.) This doc owns the cross-platform contract; the Metal/`MTKView`
-and the native-animator specifics live in `structure.{ios,android}.md`.
+Two kinds of runtime own **native lifetimes**, so lifecycle is non-optional:
+(1) perpetual presentation loops (hosted shader timelines, GPU surfaces, and Android draw-time
+effects), and (2) the **owned content-motion runtime** (`FxAnimationDriver`/
+`FxPresenceCoordinator`, `34`/`35`) owns in-flight animations + coordinator state. Perpetual
+loops must pause or throttle from native visibility/cadence decisions and tear down
+**idempotently and leak-free**. This doc owns the cross-platform contract; the concrete
+`TimelineView`, `MTKView`, `Choreographer`, and native-animator specifics live in
+`structure.{ios,android}.md`.
 
 ## The owned-resource model
 
@@ -27,18 +28,27 @@ and the native-animator specifics live in `structure.{ios,android}.md`.
 
 ## Pause is mandatory
 
-The loop runs **only when `window != nil` AND the app is foreground.** A GPU loop
-running off-screen burns battery, and rendering to a drawable while backgrounded is
-invalid (stalls/rejections). Two triggers, one switch:
+Perpetual presentation loops run **only when the app is foregrounded, the view is attached, and
+the participant is visible in its native viewport margin.** A GPU loop running off-screen burns
+battery, and rendering to a drawable while backgrounded is invalid (stalls/rejections). Hosted
+shader timelines have the same presentation contract even though SwiftUI owns the concrete clock.
+Three triggers feed one native decision:
 
 - **Off-window (per-view)** — the attach/detach hook (`didMoveToWindow` /
   `onDetachedFromWindow`) flips the loop.
 - **App background/foreground (shared)** — the module's
   `OnAppEntersBackground`/`OnAppEntersForeground` fan out to a **weak registry** of
   live surfaces.
+- **Viewport visibility / scroll pressure (per participant)** — native layout and scroll
+  invalidations compute whether the participant is visible and whether an ancestor scroll is
+  active. Visibility decides run vs idle; scroll pressure decides full rate vs throttle.
 
-Combine into one `updatePausedState()`. On resume, re-acquire a fresh drawable each
-frame — never cache one across the pause.
+Combine into one native decision (`run`, `throttle`, or `idle`). `.idle` is reserved for
+off-viewport, off-window, backgrounded, or inactive participants. A visible participant never
+idles only because an ancestor scrolls. Visible `ambient` participants run at full rate at rest
+and throttle during active scroll; visible `display-rate` participants run. Throttle must keep
+time advancing through a lower-frequency native clock, never by freezing shader time. On resume,
+re-acquire a fresh drawable each frame — never cache one across the pause.
 
 ## Idempotent teardown
 
@@ -85,8 +95,9 @@ same contract:
 
 ## Decisions
 
-1. **The interactive surface owns its GPU loop**; pause is **mandatory** — runs only
-   when on-window AND foreground, via one `updatePausedState()`.
+1. **Perpetual presentation loops obey native visibility/cadence decisions**; pause is
+   **mandatory** — attached + foreground + visible participants may run or throttle, while
+   off-viewport/off-window/backgrounded participants idle.
 2. **Persistent objects once, reused** (device/queue/library/pipeline cached);
    per-frame transients never stored.
 3. **Idempotent teardown order** (stop loop → release pipeline/library/uniforms →

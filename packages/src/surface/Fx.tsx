@@ -125,11 +125,19 @@ const FxBase = forwardRef<FxSurfaceViewRef, FxProps>(function Fx(
   if ((isStack && !step) || rung.via === 'none') return null;
 
   const mergedStyle = [compositionStyle(composition), style];
+  const cadence = rung.cadence ?? 'static';
 
   // Symbol step: pass symbolConfig to FxHostedView; the native side ignores `effect` when
   // symbolConfig is set, so no effect string is passed for this path.
   if (step && step.id === 'symbol') {
-    return <FxHostedView symbolConfig={step.config} onFxError={onError} style={mergedStyle} />;
+    return (
+      <FxHostedView
+        cadence={cadence}
+        symbolConfig={step.config}
+        onFxError={onError}
+        style={mergedStyle}
+      />
+    );
   }
 
   // Non-symbol path: resolve the hosted effect string and mount on the right substrate.
@@ -145,6 +153,7 @@ const FxBase = forwardRef<FxSurfaceViewRef, FxProps>(function Fx(
         shader={resolution.hostedEffect}
         intensity={effectIntensity}
         interactionMode={interactionMode}
+        cadence={cadence}
         onShaderPress={onPress}
         onShaderPressIn={onPressIn}
         onShaderPressOut={onPressOut}
@@ -161,6 +170,7 @@ const FxBase = forwardRef<FxSurfaceViewRef, FxProps>(function Fx(
     <FxHostedView
       effect={resolution.hostedEffect}
       intensity={effectIntensity}
+      cadence={cadence}
       materialConfig={resolution.node === 'material' ? effectConfig : undefined}
       style={mergedStyle}
     />

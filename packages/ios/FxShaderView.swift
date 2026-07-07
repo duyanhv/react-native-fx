@@ -13,6 +13,10 @@ import SwiftUI
 internal struct FxShaderView: View {
   let shaderId: String
   let intensity: Double
+  let presentationLoopDecision: FxPresentationLoopDecision
+  let referenceStartTime: TimeInterval
+  let pausedDuration: TimeInterval
+  let frozenShaderTime: Float
 
   /// Resolves the fx pod's `FxShaders.bundle/default.metallib` so
   /// `ShaderLibrary` can find the `fx_stitchable_*` functions.
@@ -34,22 +38,39 @@ internal struct FxShaderView: View {
 
   var body: some View {
     if #available(iOS 17.0, *) {
-      TimelineView(.animation) { timeline in
-        let rawTime = timeline.date.timeIntervalSinceReferenceDate
-        let time = Float(rawTime.truncatingRemainder(dividingBy: 100.0))
-        GeometryReader { proxy in
-          let resolution = proxy.size
-          if let shader = shaderFor(id: shaderId, time: time, resolution: resolution) {
-            Rectangle()
-              .colorEffect(shader)
-          } else {
-            Color.clear
-          }
+      switch presentationLoopDecision {
+      case .run:
+        TimelineView(.animation) { timeline in
+          shaderBody(time: shaderTime(for: timeline.date))
         }
+      case .throttle:
+        TimelineView(.periodic(from: Date(), by: 1.0 / 30.0)) { timeline in
+          shaderBody(time: shaderTime(for: timeline.date))
+        }
+      case .idle:
+        shaderBody(time: frozenShaderTime)
       }
     } else {
       Color.clear
     }
+  }
+
+  @available(iOS 17.0, *)
+  private func shaderBody(time: Float) -> some View {
+    GeometryReader { proxy in
+      let resolution = proxy.size
+      if let shader = shaderFor(id: shaderId, time: time, resolution: resolution) {
+        Rectangle()
+          .colorEffect(shader)
+      } else {
+        Color.clear
+      }
+    }
+  }
+
+  private func shaderTime(for date: Date) -> Float {
+    let rawTime = date.timeIntervalSinceReferenceDate - referenceStartTime - pausedDuration
+    return Float(rawTime.truncatingRemainder(dividingBy: 100.0))
   }
 
   @available(iOS 17.0, *)

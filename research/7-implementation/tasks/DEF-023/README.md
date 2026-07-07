@@ -202,12 +202,10 @@ Device:
 
 - [x] spec'd
 - [x] rules-gated
-- [ ] implemented — the 2026-06-30 iOS implementation (`FxPresentationLoopCoordinator.swift`,
-  `Fx.tsx` cadence lowering, canonical doc edits) is NOT present in this working tree, any branch,
-  stash, or commit; only this task folder survived. Re-verify presence before ticking, and apply
-  the ratified cadence policy above either way.
-- [ ] commented
-- [ ] headless-done
+- [x] implemented — reimplemented the iOS slice from the task record with the ratified cadence
+  policy applied from the start; Android stores private cadence metadata only.
+- [x] commented
+- [x] headless-done
 - [ ] device-verified
 - [ ] reviewed
 - [ ] docs-closed

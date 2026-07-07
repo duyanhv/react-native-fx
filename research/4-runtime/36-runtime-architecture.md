@@ -111,9 +111,11 @@ Nitro-reconsideration trigger).
   built code.
 - **`FxEffectRenderer` split (RT-008): deferred** — no discrete renderer object in V1; rendering
   is in the view classes. The decorative-vs-interactive renderer object is V2 (DEF-021).
-- **Scheduling (RT-008): per-view native clocks** — each surface runs its own
-  `CADisplayLink`/`Choreographer`, paused off-window/backgrounded (`31`); there is no global
-  shared scheduler. As built.
+- **Scheduling (RT-008): per-view native clocks** — each surface keeps its own
+  `CADisplayLink`/`Choreographer`/hosted renderer clock. `FxPresentationLoopCoordinator` is a
+  pause/throttle authority only: it reads private `cadence` metadata plus native foreground,
+  attachment, viewport, and scroll state, then tells participants to `run`, `throttle`, or
+  `idle`. It never produces frame callbacks and does not create a global shared scheduler.
 - **Object identity across Fabric commits (SPINE-009): device-proven** — `05`'s falsification
   test passes on device, not just source-audit: native layout read on `FxSurfaceView`
   (U5-001/RT-013), and identity-stable driver/coordinator/recognizer across re-renders,

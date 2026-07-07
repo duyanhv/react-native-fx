@@ -46,7 +46,13 @@ internal struct FxScrollRootView: View {
       FxFillView(intensity: tile.intensity)
     case "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
       "aurora", "noise-field", "plasma", "caustics", "edge-glow":
-      FxShaderView(shaderId: tile.effect, intensity: tile.intensity)
+      FxShaderView(
+        shaderId: tile.effect,
+        intensity: tile.intensity,
+        presentationLoopDecision: .run,
+        referenceStartTime: props.referenceStartTime,
+        pausedDuration: 0,
+        frozenShaderTime: 0)
     default:
       FxEmptyView()
     }
@@ -80,4 +86,5 @@ extension View {
 internal final class FxScrollProps: ObservableObject {
   @Published var axis: String = "vertical"
   @Published var tiles: [FxScrollTile] = []
+  let referenceStartTime = Date().timeIntervalSinceReferenceDate
 }

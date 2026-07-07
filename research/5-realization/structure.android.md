@@ -78,6 +78,10 @@ component.
 - **`expo-view`** → a `Choreographer` frame callback driving the render. Pause on
   `onDetachedFromWindow`/background (`31`). Resource release is a separate renderer-owned
   lifecycle step, not part of ordinary detach.
+- **Cadence metadata (wired, coordinator hooks deferred).** JS lowering passes each selected
+  rung's private `cadence` value to `FxHostedView` and `FxSurfaceView`. Android stores the value
+  on the native views in this slice, but the hosted shader, expo-view shader, and
+  content-distort participant hooks remain unwired until the Android coordinator pass.
 
 ### Render paths
 
@@ -230,6 +234,13 @@ internal interface FxPressHost {
 - Pause frame callbacks in `onDetachedFromWindow` and while the app is backgrounded. Treat
   detach as transient because React Native can move or reattach Android views without
   destroying the renderer.
+- The future Android `FxPresentationLoopCoordinator` mirrors the iOS authority shape without
+  owning frames: hosted `FxShaderView`, expo-view `FxSurfaceShaderView`, and
+  `FxContentDistortion` keep their own `Choreographer` callbacks; the coordinator only applies
+  run/throttle/idle decisions from foreground, attachment, viewport, scroll pressure, and
+  cadence. The settled policy matches iOS: off-viewport/off-window/backgrounded participants
+  idle; visible ambient participants run at rest and throttle around a 30 fps band during active
+  scroll; visible display-rate participants run; active interaction runs.
 - Release concrete renderer resources only when the backing render surface is destroyed or
   invalidated by that backend's own lifecycle callback. If a backend releases resources after
   an invalidation with no immediate replacement surface, lazily recreate them on the next

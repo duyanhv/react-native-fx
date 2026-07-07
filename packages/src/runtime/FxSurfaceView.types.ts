@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import type { ShaderId } from '../effects/catalog';
+import type { Cadence } from '../manifest';
 import type { PresenceMotionWire } from '../motion/builders';
 
 /** Defines how the native surface cooperates with touch input. */
@@ -37,6 +38,7 @@ export type NativeFxSurfaceProps = {
   shader?: ShaderId | (string & {});
   intensity?: number;
   interactionMode?: InteractionMode;
+  cadence?: Cadence;
   // A draw-time distortion applied over the wrapped content. `'ripple'` is the only value;
   // Android-only (API 33+) — iOS accepts and ignores it. A deliberately minimal native prop,
   // not the long-term public surface.

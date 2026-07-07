@@ -16,9 +16,9 @@ export type Asset = 'metal' | 'agsl' | 'lottie' | 'none';
 export type Clock = 'timeline' | 'display-link' | 'frame-nanos' | 'infinite-transition' | 'none';
 
 /** coarse animation cadence — the scheduling hint above `clock`. `display-rate` ticks a
- *  per-frame display link (an interactive Metal/AGSL surface); `ambient` runs a coalesced,
- *  lower-frequency timeline (a decorative hosted overlay); `static` never animates. The
- *  runtime reads it to decide how aggressively a surface's loop must be paused off-window. */
+ *  per-frame display link (an interactive Metal/AGSL surface); `ambient` is a decorative
+ *  perpetual loop that may throttle under scroll pressure; `static` never animates. The
+ *  runtime reads it as private metadata for native run/throttle/idle decisions. */
 export type Cadence = 'ambient' | 'display-rate' | 'static';
 
 export type Phase = 'v1' | 'v2';

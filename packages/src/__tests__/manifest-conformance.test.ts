@@ -115,6 +115,40 @@ describe('manifest shader node', () => {
   it('exposes intensity as its only public uniform', () => {
     expect(Object.keys(manifest.nodes.shader.uniforms)).toEqual(['intensity']);
   });
+
+  it('passes selected rung cadence as private native metadata', () => {
+    const fxSurface = read('src', 'surface', 'Fx.tsx');
+    const hostedBinding = read('src', 'runtime', 'FxHostedView.tsx');
+    const surfaceBinding = read('src', 'runtime', 'FxSurfaceView.types.ts');
+    const iosModule = read('ios', 'FxModule.swift');
+    const androidModule = read(
+      'android',
+      'src',
+      'main',
+      'java',
+      'expo',
+      'modules',
+      'reactnativefx',
+      'FxModule.kt'
+    );
+
+    expect(fxSurface).toContain("const cadence = rung.cadence ?? 'static'");
+    expect(fxSurface).toContain('cadence={cadence}');
+    expect(hostedBinding).toContain('cadence?: Cadence');
+    expect(surfaceBinding).toContain('cadence?: Cadence');
+    expect(iosModule).toContain('Prop("cadence")');
+    expect(androidModule).toContain('Prop("cadence")');
+  });
+
+  it('keeps the iOS coordinator out of frame production APIs', () => {
+    const coordinator = read('ios', 'FxPresentationLoopCoordinator.swift');
+    expect(coordinator).toContain('FxPresentationLoopDecision');
+    expect(coordinator).toContain('applyPresentationLoopDecision');
+    expect(coordinator).not.toContain('CADisplayLink');
+    expect(coordinator).not.toContain('MTKView');
+    expect(coordinator).not.toContain('TimelineView');
+    expect(coordinator).not.toContain('Choreographer');
+  });
 });
 
 describe('manifest source node', () => {

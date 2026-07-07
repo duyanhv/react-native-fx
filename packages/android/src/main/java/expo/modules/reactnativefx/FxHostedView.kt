@@ -32,6 +32,7 @@ class FxHostedView(
   private var mountedEffectId: String? = null
   private var pendingEffect: String? = null
   private var pendingIntensity: Double = 0.8
+  private var pendingCadence: String = "static"
   private var pendingSymbolConfig: SymbolConfig? = null
   private var pendingMaterialConfig: MaterialConfig? = null
 
@@ -54,6 +55,10 @@ class FxHostedView(
 
   fun setIntensity(value: Double) {
     pendingIntensity = value
+  }
+
+  fun setCadence(value: String) {
+    pendingCadence = value
   }
 
   fun setSymbolConfig(value: SymbolConfig?) {

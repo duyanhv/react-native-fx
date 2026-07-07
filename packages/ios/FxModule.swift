@@ -33,6 +33,9 @@ public class FxModule: Module {
       Prop("intensity") { (view: FxHostedView, value: Double) in
         view.setIntensity(value)
       }
+      Prop("cadence") { (view: FxHostedView, value: String) in
+        view.setCadence(value)
+      }
       Prop("symbolConfig") { (view: FxHostedView, value: SymbolConfig?) in
         view.setSymbolConfig(value)
       }
@@ -62,6 +65,9 @@ public class FxModule: Module {
       }
       Prop("interactionMode") { (view: FxSurfaceView, value: String) in
         view.setInteractionMode(value)
+      }
+      Prop("cadence") { (view: FxSurfaceView, value: String) in
+        view.setCadence(value)
       }
       Prop("contentDistortion") { (view: FxSurfaceView, value: String) in
         view.setContentDistortion(value)

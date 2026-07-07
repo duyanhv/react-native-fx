@@ -21,7 +21,7 @@ internal struct FxUniforms {
 ///
 /// JS configures semantic targets through props. Native owns the render loop,
 /// uniforms, lifecycle pausing, and cooperative press recognizer.
-internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
+internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost, FxPresentationLoopParticipant {
   // MARK: - Events
 
   /// Reports a completed shader press with a prefixed name that avoids React Native's reserved event.
@@ -95,6 +95,9 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
   private var pendingIntensity: Float = 0.8
   private var pendingMode = "none"
   private var pendingDragAxis: String?
+  private var pendingCadence: FxPresentationLoopCadence = .staticCadence
+  private var appliedPresentationLoopDecision: FxPresentationLoopDecision = .idle
+  private var isPressingDown = false
 
   // Presence targets, stashed by prop setters and forwarded to the coordinator once per batch.
   private var pendingVisible = false
@@ -155,9 +158,11 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
     onContentAnimationCompletion = { [weak presenceCoordinator] in
       presenceCoordinator?.handleDriverCompletion()
     }
+    FxPresentationLoopCoordinator.shared.register(self)
   }
 
   deinit {
+    FxPresentationLoopCoordinator.shared.unregister(self)
     contentAnimationDriver.cancel()
     layoutObserver?.invalidate()
     pressHandler.detach()
@@ -359,6 +364,10 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
     pendingMode = value
   }
 
+  internal func setCadence(_ value: String) {
+    pendingCadence = FxPresentationLoopCadence(rawValue: value) ?? .staticCadence
+  }
+
   /// Accepts the content-distort prop and does nothing: distorting live RN content means hosting
   /// it to sample it, which severs RN touch on iOS, so the capability is out-of-scope here. The
   /// setter exists only so the shared prop raises no "unsupported prop" noise; content renders
@@ -397,6 +406,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
     presenceCoordinator.update(
       visible: pendingVisible, appear: pendingAppear, preset: pendingPreset,
       motion: pendingPresenceMotion)
+    FxPresentationLoopCoordinator.shared.invalidate(self)
   }
 
   /// True once the surface has a non-zero laid-out size, so measured presence travel resolves to
@@ -409,6 +419,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
   internal override func layoutSubviews() {
     super.layoutSubviews()
     presenceCoordinator.handleContentLayout()
+    FxPresentationLoopCoordinator.shared.invalidate(self)
   }
 
   internal func animateContent(to target: FxAnimationVector) {
@@ -493,10 +504,12 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
     guard hasActiveEffect, let view = ensureEffectSurface() else {
       metalView?.isHidden = true
       metalView?.isPaused = true
+      FxPresentationLoopCoordinator.shared.invalidate(self)
       return
     }
     view.isHidden = false
-    view.isPaused = window == nil || !isAppForegrounded
+    applyPresentationLoopDecision(appliedPresentationLoopDecision)
+    FxPresentationLoopCoordinator.shared.invalidate(self)
   }
 
   // MARK: - Interaction
@@ -687,7 +700,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
 
   /// Pauses the Metal display link when the surface cannot be displayed.
   internal override func pausePresentationLoop() {
-    metalView?.isPaused = true
+    FxPresentationLoopCoordinator.shared.invalidate(self)
     contentAnimationDriver.pause()
   }
 
@@ -697,7 +710,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
   /// background — cannot start frame work.
   internal override func resumePresentationLoop() {
     let canPlay = window != nil && isAppForegrounded
-    metalView?.isPaused = !canPlay || !hasActiveEffect
+    FxPresentationLoopCoordinator.shared.invalidate(self)
     if canPlay {
       contentAnimationDriver.resume()
     } else {
@@ -712,6 +725,8 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
   }
 
   func handlePressBegin(point: CGPoint, depth: Int) {
+    isPressingDown = true
+    FxPresentationLoopCoordinator.shared.invalidate(self)
     pressOrigin = point
     updatePressUniforms(point: point, depth: Float(depth))
     if pendingMode == "active", let dragAxis = pendingDragAxis {
@@ -730,6 +745,8 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
   }
 
   func handlePressEnd(point: CGPoint, includePressEvent: Bool) {
+    isPressingDown = false
+    FxPresentationLoopCoordinator.shared.invalidate(self)
     updatePressUniforms(point: nil, depth: 0)
     if pendingMode == "active" {
       updateDragTiltUniforms(origin: nil, current: nil, dragAxis: nil)
@@ -741,6 +758,8 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
   }
 
   func handlePressCancel(point: CGPoint) {
+    isPressingDown = false
+    FxPresentationLoopCoordinator.shared.invalidate(self)
     updatePressUniforms(point: nil, depth: 0)
     if pendingMode == "active" {
       updateDragTiltUniforms(origin: nil, current: nil, dragAxis: nil)
@@ -758,5 +777,45 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost {
 
   func detachRecognizer(_ recognizer: UILongPressGestureRecognizer) {
     removeGestureRecognizer(recognizer)
+  }
+
+  // MARK: - FxPresentationLoopParticipant
+
+  internal var presentationLoopCadence: FxPresentationLoopCadence {
+    return pendingCadence
+  }
+
+  internal var hasActivePresentationLoop: Bool {
+    return hasActiveEffect
+  }
+
+  internal var isActivelyInteracting: Bool {
+    return isPressingDown
+  }
+
+  internal var presentationLoopBoundsInWindow: CGRect? {
+    guard window != nil else {
+      return nil
+    }
+    return convert(bounds, to: nil)
+  }
+
+  internal func applyPresentationLoopDecision(_ decision: FxPresentationLoopDecision) {
+    appliedPresentationLoopDecision = decision
+    guard let metalView, hasActiveEffect else {
+      metalView?.isPaused = true
+      return
+    }
+
+    switch decision {
+    case .run:
+      metalView.preferredFramesPerSecond = 60
+      metalView.isPaused = false
+    case .throttle:
+      metalView.preferredFramesPerSecond = 30
+      metalView.isPaused = false
+    case .idle:
+      metalView.isPaused = true
+    }
   }
 }

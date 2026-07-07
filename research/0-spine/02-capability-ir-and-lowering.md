@@ -75,9 +75,9 @@ export type Asset     = 'metal' | 'agsl' | 'lottie' | 'none';
 /** the time source when the node animates. */
 export type Clock     = 'timeline' | 'display-link' | 'frame-nanos' | 'infinite-transition' | 'none';
 /** coarse scheduling hint above `clock`: `display-rate` ticks a per-frame display link
- *  (interactive Metal/AGSL surface), `ambient` a coalesced lower-frequency timeline
- *  (decorative hosted overlay), `static` never animates. The runtime reads it to decide
- *  how aggressively to pause a surface's loop off-window. */
+ *  (interactive Metal/AGSL surface), `ambient` is a decorative perpetual loop that may
+ *  be throttled under scroll pressure, and `static` never animates. The runtime reads it
+ *  as private metadata for run/throttle/idle decisions. */
 export type Cadence   = 'ambient' | 'display-rate' | 'static';
 export type Phase     = 'v1' | 'v2';
 export type NodeKind  = 'render-target' | 'modifier' | 'driver';
@@ -465,10 +465,14 @@ proof — each consumer's needs are fields the schema carries.
      build-failing type assertion, and the curated shader id set is held in lockstep with the
      native dispatch by a conformance test. A `'string'` uniform type carries open text.
 16. **`cadence` is the coarse scheduling hint above `clock` (U2-003).** A rung that animates
-     declares `cadence: 'ambient' | 'display-rate' | 'static'` — the loop-frequency class the
-     runtime reads to pause an off-window surface correctly. `clock` still names the concrete
-     time source; `cadence` is the band it falls in. Spring-eased driver rungs carry no
-     `cadence` (they ease to a target, they do not run a perpetual loop).
+     declares `cadence: 'ambient' | 'display-rate' | 'static'` — private runtime metadata for
+     native run/throttle/idle decisions across foreground state, attachment, viewport visibility,
+     and scroll pressure. `clock` still names the concrete time source; `cadence` is the band it
+     falls in. Visibility decides whether a perpetual loop can run: off-viewport, off-window, and
+     backgrounded loops idle. Scroll pressure decides how fast a visible loop runs: visible
+     `ambient` throttles to a lower-frequency native clock, visible `display-rate` continues to
+     run, and actively interacting participants run. Spring-eased driver rungs carry no `cadence`
+     (they ease to a target, they do not run a perpetual loop).
 17. **The driver vocabulary is sequenced, and native animation primitives stay private to
      lowering (DOC-034, 2026-06-29).** The driver layer (decision 14) lands in the order
      `target → state → clock.phase → clock.keyframes → source`: `state` rides the existing

@@ -58,10 +58,12 @@ layout/hit-testing to a `UIHostingController`.
 
 ### Clock (what advances `time`)
 
-- **`hosted`** → `TimelineView(.animation)` schedules the SwiftUI redraw; the shader
-  reads its date for `time`.
-- **`expo-view`** → `CADisplayLink` driving the `MTKView` render loop. Pause when
-  off-window or backgrounded (`31`).
+- **`hosted`** → SwiftUI owns the renderer clock. `FxPresentationLoopCoordinator` switches the
+  hosted shader between `TimelineView(.animation)` for `.run`, a periodic ~30 fps
+  `TimelineView` schedule for `.throttle`, and a static frozen-time branch for `.idle`.
+- **`expo-view`** → `CADisplayLink` driving the `MTKView` render loop. The coordinator sets
+  `preferredFramesPerSecond` to the full display rate for `.run`, ~30 fps for `.throttle`,
+  and `isPaused = true` for `.idle`.
 
 ### Render paths
 
@@ -179,9 +181,28 @@ A bounded `RippleDrawable` foreground on the container. Ripple uses a radius cap
 
 ### Lifecycle
 
-- Pause the loop off-window/backgrounded; tear down the per-view `MTKView` (drop its
-  delegate, pause it) and recognizer on `deinit` (`31`). The fx `ExpoView` is never
-  flattened by Fabric.
+- `FxPresentationLoopCoordinator` is a module-level weak participant registry for perpetual
+  presentation loops. Participants report private cadence metadata, active-loop state,
+  window-space bounds, and whether they are actively interacting. The coordinator observes native
+  app lifecycle and ancestor `UIScrollView`/bounds invalidations, coalesces bursts into one main
+  run-loop pass, and applies a run/throttle/idle decision only when it changes.
+- Visibility decides whether a loop runs; scroll pressure decides how fast:
+
+  | Participant state | `ambient` | `display-rate` |
+  |---|---|---|
+  | Off-viewport (small margin) / off-window / backgrounded | idle | idle |
+  | Visible, at rest | run | run |
+  | Visible, active ancestor scroll | throttle (~30 fps) | run |
+  | Actively interacting | run | run |
+
+- `.idle` is never returned for a visible participant solely because an ancestor scrolls. The
+  hosted `.throttle` branch keeps shader time advancing through the lower-frequency timeline; the
+  frozen-time static branch is only for idle. The `MTKView` path throttles with
+  `preferredFramesPerSecond`, not a shared display link. The interaction exemption keeps an active
+  `FxSurfaceView` press/drag at full rate under ancestor scroll.
+- Pause the loop off-window/backgrounded/off-viewport; tear down the per-view `MTKView` (drop its
+  delegate, pause it) and recognizer on `deinit` (`31`). The fx `ExpoView` is never flattened by
+  Fabric.
 - **Lazy effect surface.** `FxSurfaceView` builds its `MTKView` only on the first active
   `shader` — a surface used purely as a content-motion wrapper (no `shader`) allocates no
   GPU view. The intermediate content container is always present; the GPU view is added in
@@ -324,8 +345,8 @@ intended tool for in-host glass composition.
 
 ### `shader`
 - **Decorative** — `lower:shader, asset:metal` · `requires {os:17, hosted}` ·
-  `applyVia:.colorEffect` · `clock:timeline`. The Aurora-class generative glow; draws
-  itself, samples nothing; host with `pointerEvents:none`.
+  `applyVia:.colorEffect` · `clock:timeline` · `cadence:ambient`. The Aurora-class generative
+  glow; draws itself, samples nothing; host with `pointerEvents:none`.
 - **Interactive** — `lower:shader, asset:metal` · `requires {os:17, expo-view}` ·
   `applyVia:MTLRenderPipelineState` · `clock:display-link` · `cadence:display-rate`. Carries
   the recognizer + G runtime; press/pointer feed `pressDepth`/`glowX`/`glowY` natively. The

@@ -46,8 +46,10 @@ internal final class FxGlassSurfaceView: UIView {
     let newInteractive = config?.interactive ?? false
     let newTint = config?.tint
     let newColorScheme = config?.colorScheme
-    guard newVariant != variant || newInteractive != interactive
-            || newTint != tint || newColorScheme != colorScheme else {
+    guard
+      newVariant != variant || newInteractive != interactive
+        || newTint != tint || newColorScheme != colorScheme
+    else {
       return
     }
 
@@ -139,16 +141,16 @@ internal final class FxGlassSurfaceView: UIView {
       return UIColor(red: r, green: g, blue: b, alpha: 1)
     case 6:
       return UIColor(
-        red:   CGFloat((value >> 16) & 0xFF) / 255,
-        green: CGFloat((value >>  8) & 0xFF) / 255,
-        blue:  CGFloat( value        & 0xFF) / 255,
+        red: CGFloat((value >> 16) & 0xFF) / 255,
+        green: CGFloat((value >> 8) & 0xFF) / 255,
+        blue: CGFloat(value & 0xFF) / 255,
         alpha: 1)
     case 8:
       return UIColor(
-        red:   CGFloat((value >> 24) & 0xFF) / 255,
+        red: CGFloat((value >> 24) & 0xFF) / 255,
         green: CGFloat((value >> 16) & 0xFF) / 255,
-        blue:  CGFloat((value >>  8) & 0xFF) / 255,
-        alpha: CGFloat( value        & 0xFF) / 255)
+        blue: CGFloat((value >> 8) & 0xFF) / 255,
+        alpha: CGFloat(value & 0xFF) / 255)
     default:
       return nil
     }
@@ -157,8 +159,8 @@ internal final class FxGlassSurfaceView: UIView {
   private func userInterfaceStyleFrom(_ scheme: String?) -> UIUserInterfaceStyle {
     switch scheme {
     case "light": return .light
-    case "dark":  return .dark
-    default:      return .unspecified
+    case "dark": return .dark
+    default: return .unspecified
     }
   }
 

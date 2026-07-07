@@ -61,6 +61,7 @@ class FxSurfaceView(
   private var pendingShader = ""
   private var pendingIntensity = 0.8
   private var pendingInteractionMode = "none"
+  private var pendingCadence = "static"
   private var pendingDragAxis: String? = null
   private var pendingContentDistortion = ""
 
@@ -195,6 +196,10 @@ class FxSurfaceView(
 
   fun setInteractionMode(value: String) {
     pendingInteractionMode = value
+  }
+
+  fun setCadence(value: String) {
+    pendingCadence = value
   }
 
   fun setDragAxis(value: String) {
