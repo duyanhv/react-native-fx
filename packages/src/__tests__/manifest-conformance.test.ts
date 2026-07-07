@@ -149,6 +149,48 @@ describe('manifest shader node', () => {
     expect(coordinator).not.toContain('TimelineView');
     expect(coordinator).not.toContain('Choreographer');
   });
+
+  it('fails missing or unknown direct-mount cadence open to display-rate', () => {
+    const hosted = read('ios', 'FxHostedView.swift');
+    const surface = read('ios', 'FxSurfaceView.swift');
+    const coordinator = read('ios', 'FxPresentationLoopCoordinator.swift');
+    const androidHosted = read(
+      'android',
+      'src',
+      'main',
+      'java',
+      'expo',
+      'modules',
+      'reactnativefx',
+      'FxHostedView.kt'
+    );
+    const androidSurface = read(
+      'android',
+      'src',
+      'main',
+      'java',
+      'expo',
+      'modules',
+      'reactnativefx',
+      'FxSurfaceView.kt'
+    );
+
+    expect(coordinator).toContain('?? .displayRate');
+    expect(hosted).toContain('pendingCadence: FxPresentationLoopCadence = .displayRate');
+    expect(surface).toContain('pendingCadence: FxPresentationLoopCadence = .displayRate');
+    expect(androidHosted).toContain('pendingCadence: String = "display-rate"');
+    expect(androidSurface).toContain('pendingCadence = "display-rate"');
+  });
+
+  it('schedules a trailing native flush when scroll pressure expires', () => {
+    const coordinator = read('ios', 'FxPresentationLoopCoordinator.swift');
+    expect(coordinator).toContain('UIApplication.didBecomeActiveNotification');
+    expect(coordinator).toContain('scheduleScrollDeadlineFlush');
+    expect(coordinator).toContain('DispatchQueue.main.asyncAfter');
+    expect(coordinator).toContain(
+      'scrollView.bounds.insetBy(dx: -visibilityMargin, dy: -visibilityMargin)'
+    );
+  });
 });
 
 describe('manifest source node', () => {

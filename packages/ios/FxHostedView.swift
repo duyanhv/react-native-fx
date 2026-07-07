@@ -38,7 +38,7 @@ internal final class FxHostedView: FxNativeView, FxPresentationLoopParticipant {
   private var glassSurfaceView: UIView?
   private var pendingEffect: String?
   private var pendingIntensity: Double = 0.8
-  private var pendingCadence: FxPresentationLoopCadence = .staticCadence
+  private var pendingCadence: FxPresentationLoopCadence = .displayRate
   private var pendingSymbolConfig: SymbolConfig?
   private var pendingMaterialConfig: MaterialConfig?
   private var appliedPresentationLoopDecision: FxPresentationLoopDecision = .idle
@@ -60,7 +60,7 @@ internal final class FxHostedView: FxNativeView, FxPresentationLoopParticipant {
   }
 
   internal func setCadence(_ value: String) {
-    pendingCadence = FxPresentationLoopCadence(rawValue: value) ?? .staticCadence
+    pendingCadence = FxPresentationLoopCadence.fromBridgeValue(value)
   }
 
   internal func setSymbolConfig(_ value: SymbolConfig?) {
@@ -184,7 +184,7 @@ internal final class FxHostedView: FxNativeView, FxPresentationLoopParticipant {
     guard pendingSymbolConfig == nil, let effect = pendingEffect else {
       return false
     }
-    return pendingCadence != .staticCadence && Self.isShaderEffect(effect)
+    return pendingCadence != .staticCadence && FxShaderCatalog.contains(effect)
   }
 
   internal var isActivelyInteracting: Bool {
@@ -220,13 +220,4 @@ internal final class FxHostedView: FxNativeView, FxPresentationLoopParticipant {
     hostedProps.presentationLoopDecision = decision
   }
 
-  private static func isShaderEffect(_ effect: String) -> Bool {
-    switch effect {
-    case "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
-      "aurora", "noise-field", "plasma", "caustics", "edge-glow":
-      return true
-    default:
-      return false
-    }
-  }
 }

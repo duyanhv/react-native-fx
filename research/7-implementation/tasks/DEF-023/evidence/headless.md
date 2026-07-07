@@ -9,7 +9,8 @@ by their surfaces.
 ## Result
 
 Headless pass for the iOS slice. Device scroll smoothness and visual continuity remain unverified,
-and Android coordinator behavior remains unwired by scope.
+and Android coordinator behavior remains unwired by scope. Review round 1 blockers B1 and B2 plus
+M1-M3 are fixed headlessly; m4 is included; m5 is recorded as a residual in `notes.md`.
 
 ## Commands
 
@@ -29,6 +30,20 @@ and Android coordinator behavior remains unwired by scope.
   reactnativefxexample -configuration Debug -sdk iphonesimulator -destination
   "platform=iOS Simulator,name=iPhone 17 Pro" build` - passed.
 - `cd example/android && ./gradlew :react-native-fx:compileDebugKotlin` - build successful.
+- Review round 1 rerun:
+  - `cd packages && bun run lint --write` - ran, fixed one test file.
+  - `cd packages && bun run swift:format` - ran.
+  - `cd packages && bunx tsc --noEmit` - passed.
+  - `cd packages && bun run build` - passed.
+  - `cd packages && bun run lint` - passed, 52 files checked.
+  - `cd packages && bun run swift:lint` - passed.
+  - `cd packages && bun run test` - passed, 9 suites / 191 tests. The run still prints the existing
+    ExpoModulesCore JS logger warnings in registry tests.
+  - `cd example/ios && pod install` - passed.
+  - `cd example/android && ./gradlew :react-native-fx:compileDebugKotlin` - build successful.
+  - `cd example/ios && xcodebuild -workspace reactnativefxexample.xcworkspace -scheme
+    reactnativefxexample -configuration Debug -sdk iphonesimulator -destination
+    "platform=iOS Simulator,name=iPhone 17 Pro" build` - build succeeded.
 
 ## Covered
 
@@ -45,6 +60,13 @@ and Android coordinator behavior remains unwired by scope.
   frozen-time branch.
 - Expo-view throttle uses `MTKView.preferredFramesPerSecond` while keeping the view unpaused.
 - Canonical docs record the settled policy and the RT-008 per-view-clock boundary.
+- Missing or unknown direct-mount cadence fails open to display-rate on iOS and Android native
+  storage paths, so public direct mounts do not freeze by default.
+- The iOS coordinator schedules a one-shot native follow-up flush at scroll-deadline expiry.
+- Foreground resume observes `didBecomeActiveNotification`.
+- Curated iOS shader ids are centralized for hosted active-loop detection, hosted dispatch,
+  scroll-tile dispatch, and surface curated-id gating.
+- The viewport margin now applies horizontally and vertically.
 
 ## Not covered headlessly
 
@@ -53,6 +75,7 @@ and Android coordinator behavior remains unwired by scope.
 - Off-viewport shedding and background/off-window resume behavior on a device.
 - RN perf monitor proof that UI FPS is not halved and JS remains 0 ms during scroll.
 - Android hosted, expo-view, and content-distort coordinator behavior.
+- `FxScrollRootView` hosted tiles remain outside coordinator control and hardcode `.run`.
 
 ## Device handoff
 

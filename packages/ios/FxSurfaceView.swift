@@ -95,7 +95,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost, 
   private var pendingIntensity: Float = 0.8
   private var pendingMode = "none"
   private var pendingDragAxis: String?
-  private var pendingCadence: FxPresentationLoopCadence = .staticCadence
+  private var pendingCadence: FxPresentationLoopCadence = .displayRate
   private var appliedPresentationLoopDecision: FxPresentationLoopDecision = .idle
   private var isPressingDown = false
 
@@ -244,15 +244,6 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost, 
 
   // MARK: - Pipeline
 
-  // The curated shader ids, mirrored from the JS `CURATED_SHADER_IDS` catalog (hand-maintained
-  // per platform, like the Android `CURATED_SHADER_IDS` set). Enforces "curated ids win": a
-  // curated id never falls through to a registry-sourced runtime compile, even when it has no
-  // interactive raster fragment.
-  private static let curatedShaderIds: Set<String> = [
-    "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
-    "aurora", "noise-field", "plasma", "caustics", "edge-glow",
-  ]
-
   /// Returns the render pipeline for a curated shader id from the process-wide cache,
   /// compiling and caching it on first request. Shared across instances because the library
   /// and pixel format are identical for every surface.
@@ -292,7 +283,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost, 
     // Curated ids win: never serve a registry source for a curated id. The registry is fed only by
     // `registerShader`, which already rejects curated-id collisions; this makes the rule
     // native-enforced rather than dependent on that JS guard.
-    if curatedShaderIds.contains(shaderId) {
+    if FxShaderCatalog.contains(shaderId) {
       return nil
     }
     guard let source = FxShaderRegistry.shared.source(for: shaderId) else {
@@ -365,7 +356,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost, 
   }
 
   internal func setCadence(_ value: String) {
-    pendingCadence = FxPresentationLoopCadence(rawValue: value) ?? .staticCadence
+    pendingCadence = FxPresentationLoopCadence.fromBridgeValue(value)
   }
 
   /// Accepts the content-distort prop and does nothing: distorting live RN content means hosting
@@ -698,7 +689,7 @@ internal final class FxSurfaceView: FxNativeView, MTKViewDelegate, FxPressHost, 
 
   // MARK: - Lifecycle
 
-  /// Pauses the Metal display link when the surface cannot be displayed.
+  /// Invalidates the native loop decision when the surface cannot be displayed.
   internal override func pausePresentationLoop() {
     FxPresentationLoopCoordinator.shared.invalidate(self)
     contentAnimationDriver.pause()

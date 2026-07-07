@@ -44,10 +44,9 @@ internal struct FxScrollRootView: View {
     switch tile.effect {
     case "fill":
       FxFillView(intensity: tile.intensity)
-    case "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
-      "aurora", "noise-field", "plasma", "caustics", "edge-glow":
+    case let shaderId where FxShaderCatalog.contains(shaderId):
       FxShaderView(
-        shaderId: tile.effect,
+        shaderId: shaderId,
         intensity: tile.intensity,
         presentationLoopDecision: .run,
         referenceStartTime: props.referenceStartTime,

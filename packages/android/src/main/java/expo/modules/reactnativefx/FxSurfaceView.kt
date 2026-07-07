@@ -61,7 +61,7 @@ class FxSurfaceView(
   private var pendingShader = ""
   private var pendingIntensity = 0.8
   private var pendingInteractionMode = "none"
-  private var pendingCadence = "static"
+  private var pendingCadence = "display-rate"
   private var pendingDragAxis: String? = null
   private var pendingContentDistortion = ""
 
@@ -199,7 +199,7 @@ class FxSurfaceView(
   }
 
   fun setCadence(value: String) {
-    pendingCadence = value
+    pendingCadence = normalizeCadence(value)
   }
 
   fun setDragAxis(value: String) {

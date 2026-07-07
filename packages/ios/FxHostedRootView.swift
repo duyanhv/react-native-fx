@@ -39,10 +39,9 @@ internal struct FxHostedRootView: View {
       // On iOS 26 the material effect mounts FxGlassSurfaceView on the UIKit path and
       // never reaches this dispatch; this case is the below-26 fallback.
       FxMaterialView(intensity: props.intensity, colorScheme: colorSchemeFrom(props.materialConfig?.colorScheme))
-    case "fractal-clouds", "ink-smoke", "liquid-chrome", "loop", "dots",
-      "aurora", "noise-field", "plasma", "caustics", "edge-glow":
+    case let shaderId where FxShaderCatalog.contains(shaderId):
       FxShaderView(
-        shaderId: effect,
+        shaderId: shaderId,
         intensity: props.intensity,
         presentationLoopDecision: props.presentationLoopDecision,
         referenceStartTime: props.referenceStartTime,

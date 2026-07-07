@@ -1,5 +1,46 @@
 # DEF-023 notes
 
+## Unverified claims - 2026-07-07 review round 1 fixes
+
+- iOS device behavior is still not device-proven. The expected gate remains EX-003 `all-api-chat`,
+  scrolling the runtime diagnostics strip with RN perf monitor open.
+- The B1 direct-mount freeze regression is fixed headlessly, but direct-mounted `FxHostedView` and
+  `FxSurfaceView` animations on EX-003 still need the human device gate.
+- The B2 trailing scroll-deadline flush is source- and build-verified, but the at-rest return from
+  visible ambient `.throttle` to `.run` still needs device observation.
+- Off-viewport shedding, off-window/background pause, and clean resume are not device-proven.
+- The RN perf monitor claim is not device-proven. The device gate must show no UI-FPS halving and
+  JS at 0 ms during scroll.
+- Android coordinator behavior remains unwired by scope; Android only stores private cadence
+  metadata in this slice.
+- Residual m5: `FxScrollRootView` hosted tiles still hardcode `.run` and stay outside coordinator
+  control. Accepted for this iOS-slice review fix; carry it into the later scroll-tile/coordinator
+  cleanup if the coverage list is broadened.
+
+## Review round 1 fixes - 2026-07-07
+
+- Fixed B1 by making missing or unknown native cadence fail open to `display-rate` on iOS
+  `FxHostedView` and `FxSurfaceView`; Android hosted and surface views now store `display-rate` by
+  default and normalize unknown values the same way.
+- Fixed B2 by scheduling a one-shot native follow-up flush at scroll-deadline expiry so visible
+  ambient participants can return from `.throttle` to `.run` at rest.
+- Fixed M1 by observing `UIApplication.didBecomeActiveNotification` in addition to background and
+  foreground notifications.
+- Fixed M2 by adding a shared iOS `FxShaderCatalog` and using it from hosted dispatch, scroll-tile
+  dispatch, hosted active-loop detection, and surface curated-id gating.
+- Fixed M3 by documenting the coordinator's main-thread/coarse-decision contract, weak registry,
+  scroll-deadline window, and never-idle-visible policy; also corrected the stale
+  `pausePresentationLoop()` docblock in `FxSurfaceView`.
+- Took m4 by expanding the viewport visibility margin on both axes.
+- Added regression assertions for fail-open cadence defaults, trailing deadline flush scheduling,
+  did-become-active observation, and two-axis visibility margin.
+- Re-ran headless gates: packages `bunx tsc --noEmit`, `bun run build`, `bun run lint`,
+  `bun run swift:format`, `bun run swift:lint`, `bun run test` (191/191); iOS `pod install`;
+  iOS example `xcodebuild`; Android `:react-native-fx:compileDebugKotlin`.
+
+Next: planner re-review of B1, B2, M1, M2, M3, m4, and the recorded m5 residual before the human
+iOS device gate.
+
 ## Unverified claims - 2026-07-07 headless handoff
 
 - iOS device behavior is not device-proven. The expected gate is EX-003 `all-api-chat`, scrolling
