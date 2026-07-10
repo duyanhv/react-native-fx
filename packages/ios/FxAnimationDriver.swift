@@ -51,7 +51,7 @@ internal final class FxAnimationDriver {
 
     applyAnchorPoint(target)
 
-    if shouldReduceMotion || !isSpringAvailable {
+    if shouldSuppressMotion() {
       stopDisplayLink()
       targetView.layer.removeAllAnimations()
       apply(target)
@@ -113,6 +113,10 @@ internal final class FxAnimationDriver {
       return
     }
     startDisplayLink()
+  }
+
+  internal func shouldSuppressMotion() -> Bool {
+    return shouldReduceMotion || !isSpringAvailable
   }
 
   // MARK: - Render-server path

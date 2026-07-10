@@ -282,6 +282,50 @@ export const manifest = {
       },
     },
 
+    // ── clock — native phase sequencing over animatable properties ──
+    // The first clock rung drives the fx-owned content wrapper through an ordered snapshot of
+    // motion targets. The descriptor owns phase names, trigger, and repeat; these properties are
+    // the agnostic channels each phase targets. Hosted-effect phase/keyframe rungs remain additive.
+    clock: {
+      id: 'clock',
+      kind: 'driver',
+      interaction: 'none',
+      phase: 'v2',
+      properties: {
+        opacity: { type: 'number', default: 1, range: [0, 1] },
+        scale: { type: 'number', default: 1, range: [0, 4] },
+        translateX: { type: 'number', default: 0 },
+        translateY: { type: 'number', default: 0 },
+        rotate: { type: 'number', default: 0 },
+      },
+      lower: {
+        ios: [
+          {
+            via: 'native',
+            primitive: 'UIView.animate(springDuration:bounce:)',
+            applyVia: 'FxAnimationDriver completion chain',
+            clock: 'timeline',
+            cadence: 'ambient',
+            target: 'content',
+            requires: { os: 17, substrate: 'expo-view' },
+            note: 'ordered native phase targets over one fx-owned wrapper; render-server-first spring and native retarget',
+          },
+        ],
+        android: [
+          {
+            via: 'native',
+            primitive: 'SpringAnimation',
+            applyVia: 'FxAnimationDriver completion chain',
+            clock: 'timeline',
+            cadence: 'ambient',
+            target: 'content',
+            requires: { os: 21, substrate: 'expo-view' },
+            note: 'ordered native phase targets over one fx-owned wrapper; animateToFinalPosition retarget',
+          },
+        ],
+      },
+    },
+
     // ── source — a native scroll value driving presentation ──────────
     // The third driver node (target / clock / source). A native scroll position maps to
     // fx's own hosted effect tiles with zero per-frame JS. iOS achieves this entirely in

@@ -3,7 +3,9 @@ import {
   edgeOut,
   effectiveMotion,
   identity,
+  phaseSequenceValidationError,
   scale,
+  toPhaseSequenceWire,
   toPresenceMotionWire,
   toStateMotionWire,
 } from '../motion/builders';
@@ -36,6 +38,100 @@ describe('fx.motion builders', () => {
 
   it('identity is the empty shape', () => {
     expect(identity()).toEqual({});
+  });
+});
+
+// ── phase sequence wire ─────────────────────────────────────────────
+
+describe('toPhaseSequenceWire', () => {
+  it('preserves ordered names and normalizes each motion target', () => {
+    expect(
+      toPhaseSequenceWire({
+        trigger: 3,
+        repeats: true,
+        phases: [
+          { phase: 'rest', motion: {} },
+          { phase: 'lift', motion: { scale: 1.04, translateY: -8 } },
+          { phase: 'settle', motion: { rotate: 2 } },
+        ],
+      })
+    ).toEqual({
+      trigger: 3,
+      repeats: true,
+      phases: [
+        { phase: 'rest', spec: {} },
+        { phase: 'lift', spec: { scale: 1.04, translateY: { value: -8 } } },
+        { phase: 'settle', spec: { rotate: 2 } },
+      ],
+    });
+  });
+
+  it('defaults repeats to false', () => {
+    const wire = toPhaseSequenceWire({
+      trigger: 0,
+      phases: [
+        { phase: 'from', motion: {} },
+        { phase: 'to', motion: { opacity: 0 } },
+      ],
+    });
+    expect(wire?.repeats).toBe(false);
+  });
+
+  it('rejects fewer than two phases', () => {
+    const input = { trigger: 0, phases: [{ phase: 'only', motion: {} }] };
+    expect(phaseSequenceValidationError(input)).toBe(
+      'a phase sequence requires at least two phases'
+    );
+    expect(toPhaseSequenceWire(input)).toBeUndefined();
+  });
+
+  it('rejects empty and duplicate names', () => {
+    expect(
+      phaseSequenceValidationError({
+        trigger: 0,
+        phases: [
+          { phase: '', motion: {} },
+          { phase: 'end', motion: {} },
+        ],
+      })
+    ).toBe('phase names must not be empty');
+    expect(
+      phaseSequenceValidationError({
+        trigger: 0,
+        phases: [
+          { phase: 'same', motion: {} },
+          { phase: 'same', motion: {} },
+        ],
+      })
+    ).toBe('phase names must be unique; "same" appears more than once');
+  });
+
+  it('rejects measured travel and explicit origin instead of approximating them', () => {
+    expect(
+      phaseSequenceValidationError({
+        trigger: 0,
+        phases: [
+          { phase: 'rest', motion: {} },
+          {
+            phase: 'away',
+            motion: { translateY: { measure: 'edge', edge: 'bottom' } },
+          },
+        ],
+      })
+    ).toBe(
+      'phase "away" uses measured travel; phase sequences currently require fixed numeric travel'
+    );
+    expect(
+      phaseSequenceValidationError({
+        trigger: 0,
+        phases: [
+          { phase: 'rest', motion: {} },
+          { phase: 'scaled', motion: { scale: 0.9, origin: 'top' } },
+        ],
+      })
+    ).toBe(
+      'phase "scaled" sets origin; phase sequences currently use the platform\'s center origin'
+    );
   });
 });
 

@@ -36,6 +36,14 @@ export const TASKS: DeviceTask[] = [
 		screen: "glass-morph",
 	},
 	{
+		id: "DEF-022",
+		title: "FxView native phase chain",
+		platform: "iOS · Android",
+		what: "ordered clock.phase targets · repeat · trigger interruption · semantic boundaries · reduce motion · lifecycle pause · state-mode regression",
+		status: "in-progress",
+		screen: "fx-view",
+	},
+	{
 		id: "U12-001",
 		title: "FxView",
 		platform: "iOS · Android",

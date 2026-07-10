@@ -17,6 +17,9 @@ export {
 } from './FxReveal';
 export { FxScroll, type FxScrollProps, type FxScrollTile } from './FxScroll';
 export {
+  type FxPhase,
+  type FxPhaseChange,
+  type FxPhaseSequence,
   type FxStateChange,
   type FxStatePreset,
   FxView,

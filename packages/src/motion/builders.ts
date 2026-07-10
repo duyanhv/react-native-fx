@@ -73,6 +73,64 @@ export type PresenceMotionWire = { enter?: MotionWire; exit?: MotionWire };
 /** A state-motion map as it crosses the bridge: one entry per named state. */
 export type StateMotionWire = Array<{ state: string; spec: MotionWire }>;
 
+/** An ordered phase sequence as it crosses the bridge. */
+export type PhaseSequenceWire = {
+  trigger: number;
+  repeats: boolean;
+  phases: Array<{ phase: string; spec: MotionWire }>;
+};
+
+type PhaseSequenceInput = {
+  trigger: number;
+  repeats?: boolean;
+  phases: readonly { phase: string; motion: MotionSpec }[];
+};
+
+/** Returns the descriptor error that prevents a phase clock from starting. */
+export function phaseSequenceValidationError(sequence: PhaseSequenceInput): string | undefined {
+  if (sequence.phases.length < 2) {
+    return 'a phase sequence requires at least two phases';
+  }
+
+  const names = new Set<string>();
+  for (const entry of sequence.phases) {
+    if (entry.phase.length === 0) {
+      return 'phase names must not be empty';
+    }
+    if (names.has(entry.phase)) {
+      return `phase names must be unique; "${entry.phase}" appears more than once`;
+    }
+    names.add(entry.phase);
+
+    if (
+      (typeof entry.motion.translateX === 'object' && entry.motion.translateX !== null) ||
+      (typeof entry.motion.translateY === 'object' && entry.motion.translateY !== null)
+    ) {
+      return `phase "${entry.phase}" uses measured travel; phase sequences currently require fixed numeric travel`;
+    }
+    if (entry.motion.origin !== undefined) {
+      return `phase "${entry.phase}" sets origin; phase sequences currently use the platform's center origin`;
+    }
+  }
+  return undefined;
+}
+
+/** Normalizes a validated ordered phase sequence to its native wire form. */
+export function toPhaseSequenceWire(sequence: PhaseSequenceInput): PhaseSequenceWire | undefined {
+  if (phaseSequenceValidationError(sequence)) {
+    return undefined;
+  }
+
+  return {
+    trigger: sequence.trigger,
+    repeats: sequence.repeats ?? false,
+    phases: sequence.phases.map((entry) => ({
+      phase: entry.phase,
+      spec: toMotionWire(entry.motion),
+    })),
+  };
+}
+
 /** Normalizes a state motion map to its wire form, or undefined when nothing is set. */
 export function toStateMotionWire(
   motion?: Record<string, MotionSpec>

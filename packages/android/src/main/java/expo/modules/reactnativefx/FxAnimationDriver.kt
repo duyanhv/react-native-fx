@@ -61,7 +61,7 @@ internal class FxAnimationDriver(
     envelopeIdentifier += 1
     val identifier = envelopeIdentifier
 
-    if (shouldReduceMotion()) {
+    if (shouldSuppressMotion()) {
       cancel()
       apply(target)
       completion()
@@ -143,6 +143,8 @@ internal class FxAnimationDriver(
   fun pause() = Unit
 
   fun resume() = Unit
+
+  fun shouldSuppressMotion(): Boolean = shouldReduceMotion()
 
   /**
    * Shares one listener across property springs so completion fires once, after the last

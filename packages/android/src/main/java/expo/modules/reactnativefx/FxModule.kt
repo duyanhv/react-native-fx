@@ -185,6 +185,18 @@ class FxModule : Module() {
         view.applyResolvedConfig()
       }
     }
+
+    View(FxPhaseView::class) {
+      Events("onFxPhaseChange")
+
+      Prop("phaseSequence") { view: FxPhaseView, value: FxPhaseSequence? ->
+        view.setPhaseSequence(value)
+      }
+
+      OnViewDidUpdateProps { view: FxPhaseView ->
+        view.applyResolvedConfig()
+      }
+    }
   }
 
   // Resolves the optional Lottie sentinel class once; returns ["lottie"] when present, empty

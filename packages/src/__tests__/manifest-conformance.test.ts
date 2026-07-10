@@ -225,6 +225,52 @@ describe('manifest source node', () => {
   });
 });
 
+describe('manifest clock node', () => {
+  it('ships the content phase rung on both native platforms', () => {
+    const clock = manifest.nodes.clock;
+    expect(clock.kind).toBe('driver');
+    expect(Object.keys(clock.properties)).toEqual([
+      'opacity',
+      'scale',
+      'translateX',
+      'translateY',
+      'rotate',
+    ]);
+
+    for (const platform of ['ios', 'android'] as const) {
+      const rung = clock.lower[platform][0];
+      expect(rung.via).toBe('native');
+      expect(rung.target).toBe('content');
+      expect(rung.clock).toBe('timeline');
+      expect(rung.cadence).toBe('ambient');
+      expect(rung.requires.substrate).toBe('expo-view');
+    }
+  });
+
+  it('registers the private phase host and public event remap on both platforms', () => {
+    const binding = read('src', 'runtime', 'FxPhaseView.tsx');
+    const surface = read('src', 'surface', 'FxView.tsx');
+    const iosModule = read('ios', 'FxModule.swift');
+    const androidModule = read(
+      'android',
+      'src',
+      'main',
+      'java',
+      'expo',
+      'modules',
+      'reactnativefx',
+      'FxModule.kt'
+    );
+
+    expect(binding).toContain("'FxPhaseView'");
+    expect(surface).toContain('onFxPhaseChange={handlePhaseChange}');
+    expect(iosModule).toContain('View(FxPhaseView.self)');
+    expect(iosModule).toContain('Events("onFxPhaseChange")');
+    expect(androidModule).toContain('View(FxPhaseView::class)');
+    expect(androidModule).toContain('Events("onFxPhaseChange")');
+  });
+});
+
 describe('dragAxis prop plumbing (DEF-011 Phase 1)', () => {
   it('has dragAxis in NativeFxSurfaceProps as an optional union', () => {
     const props: Partial<NativeFxSurfaceProps> = {};

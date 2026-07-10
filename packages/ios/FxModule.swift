@@ -174,5 +174,17 @@ public class FxModule: Module {
         view.applyResolvedConfig()
       }
     }
+
+    View(FxPhaseView.self) {
+      Events("onFxPhaseChange")
+
+      Prop("phaseSequence") { (view: FxPhaseView, value: FxPhaseSequence?) in
+        view.setPhaseSequence(value)
+      }
+
+      OnViewDidUpdateProps { (view: FxPhaseView) in
+        view.applyResolvedConfig()
+      }
+    }
   }
 }
