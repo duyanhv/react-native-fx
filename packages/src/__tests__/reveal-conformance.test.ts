@@ -134,4 +134,24 @@ describe('reveal chrome channel — IR-only, no public leakage', () => {
     expect(view).toContain('anim.spring = SpringForce().apply');
     expect(view).not.toContain('anim.spring.stiffness');
   });
+
+  it('routes Android updateViewLayout to the owning slot container', () => {
+    // The base ViewGroup.updateViewLayout requires view.mParent === this; since routed children
+    // live in collapsedContainer/expandedContainer, an unoverridden updateViewLayout silently
+    // drops Fabric's post-mount layout-param updates — the first-mount collapsed-slot regression.
+    const view = read(
+      'android',
+      'src',
+      'main',
+      'java',
+      'expo',
+      'modules',
+      'reactnativefx',
+      'FxRevealView.kt'
+    );
+
+    expect(view).toContain('override fun updateViewLayout(');
+    expect(view).toContain('collapsedContainer.updateViewLayout(view, params)');
+    expect(view).toContain('expandedContainer.updateViewLayout(view, params)');
+  });
 });

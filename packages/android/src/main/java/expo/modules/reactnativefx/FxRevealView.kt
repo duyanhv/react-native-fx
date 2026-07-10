@@ -395,6 +395,22 @@ class FxRevealView(
     }
   }
 
+  // The base ViewGroup.updateViewLayout requires view.mParent === this and throws otherwise; since
+  // routed children live in collapsedContainer/expandedContainer, not FxRevealView itself, Fabric's
+  // post-mount layout-param updates would silently fail without this override — the collapsed slot
+  // stays at its natural in-flow position until a full remount re-adds it through routeAdd.
+  override fun updateViewLayout(view: View?, params: android.view.ViewGroup.LayoutParams?) {
+    if (view === collapsedContainer || view === chromeContainer) {
+      super.updateViewLayout(view, params)
+      return
+    }
+    if (collapsedContainer.indexOfChild(view) >= 0) {
+      collapsedContainer.updateViewLayout(view, params)
+    } else {
+      expandedContainer.updateViewLayout(view, params)
+    }
+  }
+
   override fun removeViewAt(index: Int) {
     if (index < collapsedContainer.childCount) {
       collapsedContainer.removeViewAt(index)
