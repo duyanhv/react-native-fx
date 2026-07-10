@@ -31,8 +31,11 @@ Read [`progress.md`](./progress.md) for the authoritative state — the snapshot
 
 - **Finish the existing `FxReveal` chrome step 2 (DEF-028, `device-pending`) before Phase P.** Its
   scale-free radius/clip implementation is on `integration/0.1.x`; iOS passes and Android runs, but
-  the collapsed first-mount position still needs the named `updateViewLayout` rework and remaining
-  device gates. The 2026-06-30 handoff carries the exact resume steps.
+  the collapsed first-mount position is still open — review round 1 rejected the `updateViewLayout`
+  root-cause story (no caller exists in the mounting stack) and named the U14-001 FrameLayout
+  re-stack as the prime candidate. The
+  [2026-07-10 handoff](./SESSION-HANDOFF-2026-07-10.md) carries the exact fix-round-2 spec, the
+  two-worktree topology, and the full post-DOC-036 queue — resume from it, not from 2026-06-30.
 
 - **The native runtime + boundary (Units 1–9) are built, device-proven, and merged** on
   `integration/0.1.x` — effects, materials, shaders, motion, presence, interaction, drag/tilt, the
