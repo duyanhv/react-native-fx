@@ -1,5 +1,45 @@
 # DEF-028 notes
 
+## updateViewLayout slot-routing re-applied (headless-done, not device-verified)
+
+- **Re-applied the `updateViewLayout` override** on `FxRevealView.kt`, routing to whichever
+  container (`collapsedContainer`/`expandedContainer`) actually owns the child — mirroring the
+  existing `removeView` routing pattern. Root cause: the base `ViewGroup.updateViewLayout`
+  requires `view.mParent === this` and throws otherwise; since routed children live in the nested
+  containers, Fabric's post-mount layout-param updates silently failed, leaving the collapsed slot
+  at its natural in-flow (top) position until a full remount re-added it through the already-routed
+  `addView` path. This matches the on-device evidence recorded in `progress.md` (first mount
+  `{x:0,y:240}` → correct `{x:44,y:1682}` after a W8 relayout/remount).
+- **Kept the `SpringForce` constructor fix** in place (`FxRevealView.kt:105-107` — unchanged this
+  session).
+- **Did not re-add `removeViews`/`removeViewsInLayout` routing overrides** from the prior reverted
+  commit — device evidence only implicated `updateViewLayout` (the position bug specifically); adding
+  the range-removal overrides now would be unverified scope creep. Flagged as a residual below if a
+  future device gate surfaces a bulk-removal symptom.
+- **Added a conformance guard** (`reveal-conformance.test.ts`) asserting the override exists and
+  routes to both containers, alongside the existing `SpringForce` guard.
+- iOS untouched.
+
+## Unverified claims (device-only, this session)
+
+- **First-mount collapsed-slot position.** The fix is reasoned from the Fabric/`ViewGroup` contract
+  and matches the recorded symptom, but is not itself device-verified this session. The maintainer
+  re-gate must confirm first mount lands at `{x:44, y:bottom-anchored}` (`y>1000` on the reference
+  device) with no top-flash, before any remount/W8 toggle.
+- **G3–G6** (clipped touch, interruption sync, reduce-motion, no step-1 regression) were never
+  reached in the prior device pass (blocked on G6/first-mount) — still owed in full.
+- **iOS smoke** (card-tap opens, shutter increments, radius round, no overflow) — unregressed by
+  this change (iOS files untouched), but re-confirm on the device gate per the row's standing ask.
+
+## Known residuals (non-blocking)
+
+- **`removeViews`/`removeViewsInLayout` not routed.** The base `ViewGroup` versions operate on
+  `FxRevealView`'s real (2-element: `collapsedContainer`, `chromeContainer`) child list by index, not
+  the flattened slot view `getChildCount`/`getChildAt` already present. If Fabric ever issues a
+  range-removal mutation on this view, it would misfire the same way `updateViewLayout` did. No
+  evidence this path is hit today; add routed overrides (mirroring `FxSurfaceView.kt`'s pattern) only
+  if a device gate proves it.
+
 ## Fixed before device gate
 
 - **Android construction crash fixed** — `SpringAnimation(FloatValueHolder).spring` is null until a
@@ -66,4 +106,6 @@
 
 ## Next
 
-Next: maintainer Android re-gate (mount-smoke → first-mount bounds → G1–G6) and iOS smoke → planner docs-closed.
+Next: maintainer Android re-gate — first-mount collapsed-slot bounds (expect `y>1000`, bottom-anchored,
+no top-flash) with the `updateViewLayout` routing fix installed, then the full G1–G6 set, then iOS
+smoke → planner docs-closed.
