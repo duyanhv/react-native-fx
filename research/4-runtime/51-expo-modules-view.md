@@ -49,6 +49,9 @@ select the lowering (per `02`), write config, sync the recognizer/clock/animatio
   enums; Expo coerces and rejects unknown values at the boundary.
 - **Uniforms** cross as a typed `Record` (`@Field` struct with defaults) → native
   defensively defaults any missing field.
+- **Presentation plans** cross as a versioned nested `Record` prop. `OnViewDidUpdateProps` gives
+  the compiler one coherent plan plus target-topology snapshot; native rejects an unsupported
+  schema before disturbing the active run (`06`/`37`).
 - **Colors** cross as hex strings / native color types (built-in coercion).
 - JS binding via **`requireNativeView('ReactNativeFx', …)`** (SDK 52+; the SDK 56 floor makes
   this the path, not the legacy `requireNativeViewManager`) — naming the **concrete
@@ -74,6 +77,8 @@ select the lowering (per `02`), write config, sync the recognizer/clock/animatio
    not a single `FxView` switching on `node`.
 6. **No `collapsable={false}` on the native view** (never layout-only); only a JS-side
    children container that must survive needs it.
+7. **A program uses the same thin view boundary.** One typed plan crosses per changed trigger;
+   native compilation and frames need no `AsyncFunction`, JSI, C++, or per-frame prop writes.
 
 ## Open questions
 

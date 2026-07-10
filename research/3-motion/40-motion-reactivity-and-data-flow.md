@@ -39,12 +39,17 @@ a generic state zoo:
    by `transition`.
 2. **Presence** → `FxPresence`'s `visible` (boolean) — native plays enter → hold → exit (`42`).
 3. **Mounted state** → `FxView`'s `state` (named) — native eases between the state's motions (`57`).
-4. **Capability triggers** → a **discrete trigger *value*** where a capability needs one
+4. **Animation program** → a surface's `animation.trigger` (number) — native snapshots one
+   `FxAnimationProgram`, compiles its target graph, and owns every frame (`43`/`58`).
+5. **Phase prototype** → `FxView`'s `phase.trigger` — a temporary content-only compatibility
+   input that normalizes to a simple program.
+6. **Capability triggers** → a **discrete trigger *value*** where a capability needs one
    (e.g. `symbol`'s `trigger`, `24`), set by *your* code — not an fx-owned recognizer.
 
 ```tsx
 <FxPresence visible={open} preset="transient" onTransitionEnd={advance} />
 <FxView state={selected ? 'selected' : 'idle'} preset="lift" />
+<FxView animation={{ trigger: run, program }} onAnimationEvent={recordBoundary} />
 <Fx effect={fx.effect.glow({ intensity })} transition={{ duration: 400 }} />
 ```
 
@@ -66,6 +71,8 @@ defined down-channel (what JS sets) and up-channel (what native returns):
 |---|---|---|---|---|
 | `FxPresence` | `visible` (bool) | **lifecycle** | enter → hold → exit envelope + deferred unmount | `onTransitionEnd({phase})` |
 | `FxView` | `state` (named) | **mounted-state** | eases transform/opacity between the state's motions | `onStateChange` / `onTransitionEnd` |
+| `FxView` / `<Fx>` (program mode) | `animation` (`program` + trigger + policy) | **presentation program** | validates, binds, partitions, and executes native content/effect islands | root lifecycle + explicit marker events |
+| `FxView` (phase prototype) | `phase` (`trigger` + ordered named motions + repeat) | **compatibility input** | normalizes to a content-only sequence | `onPhaseChange` until migration |
 | `<Fx effect>` | effect `uniforms`/config | **effect** | native-eased uniform changes (`time` native-injected) | `onLoad`/`onError`/`onTransitionEnd` |
 | `FxPressable` | `feedback` (preset) | **recognizer** | native press response | `onPress*` |
 
@@ -121,6 +128,8 @@ restate it.
 | `onLoad` | `onFxLoad` | every view | RN reserves `onLoad` (media) |
 | `onError` | `onFxError` | every view | RN reserves `onError` |
 | `onStateChange` | `onFxStateChange` | `FxView` (`FxStateView`) | **wired (U12-001, device-verified 2026-06-21).** Settle-only with interrupt semantics; `FxStateViewCoordinator.{swift,kt}` emits one event per settled or superseded transition; both platforms |
+| `onAnimationEvent` | `onFxAnimationEvent` | program-capable surface | **specified, not built.** Root start/complete/interrupt/error plus explicit markers; internal leaf completions stay native |
+| `onPhaseChange` | `onFxPhaseChange` | `FxView` (`FxPhaseView`) | **prototype compatibility (DEF-022, headless-built).** Migrate to `onAnimationEvent`; do not expand the phase-specific event surface |
 | `onLongPress` | `onShaderLongPress` | `FxSurfaceView` | **wired (U8-001, device-verified 2026-06-13).** `FxPressHandler.{swift,kt}` posts a platform long-press timeout and dispatches `onShaderLongPress` once, with the tap suppressed after a completed long-press; both platforms |
 
 Conventions this pins: **press events carry the `onShader*` prefix** (they live on the
@@ -143,7 +152,11 @@ onTransitionEnd({
 ```
 
 `onStateChange` carries `{ state, finished, interrupted }` — the settled (or superseded)
-state plus the same completion flags as `onTransitionEnd`'s view variant, settle-only;
+state plus the same completion flags as `onTransitionEnd`'s view variant, settle-only.
+`onAnimationEvent` carries a program generation plus one semantic kind:
+`start | marker | complete | interrupt | error`. Marker events include the authored marker key;
+root completion reports the terminal outcome. Internal leaf and barrier completions never cross.
+The compatibility `onPhaseChange` event retains its existing payload only during migration;
 `onPress*` carry the standard press payload;
 `onLoad`/`onError` carry `{ ok }` / `{ error }`. All are **events, not streams** (`35`).
 
@@ -234,7 +247,8 @@ runs and `onTransitionEnd` applies again.
 2. **`transition` (native-eased uniform changes)** is a first-class channel — it makes
    discrete Regime-B updates feel continuous.
 3. **Reactivity is discrete surface targets, not a state zoo** — `visible` (FxPresence),
-   `state` (FxView), effect `uniforms`, and capability trigger *values* + completion events;
+   `state` or `animation.trigger` (FxView), effect `uniforms`, and capability trigger *values* +
+   completion events;
    native owns the envelope. **No generic `mood`/`playing`; no blessed imperative `ref.fire()`
    yet** (a one-shot is a discrete value until `4-runtime` proves otherwise).
 4. **`onLoad`/`onError` are part of the contract** — BYO shaders can fail; JS must learn.
@@ -260,6 +274,9 @@ runs and `onTransitionEnd` applies again.
    `onTransitionEnd` remains for discrete envelopes. If a source-driven interaction commits to a
    lifecycle target, the settle is the lifecycle envelope and the later prop update is an
    acknowledgement.
+9. **Program events stay semantic and sparse.** A program exposes root lifecycle events and
+   explicitly authored markers. Leaf completions and internal barriers remain private to native
+   execution. The phase-specific event is compatibility-only (`43`/`58`).
 
 ## Open questions
 

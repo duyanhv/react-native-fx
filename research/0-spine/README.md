@@ -1,6 +1,6 @@
 # 0-spine · cross-cutting frame — the invariants every other folder obeys
 
-**Plane:** Vocabulary (the manifest lives here) + the cross-cutting law/contract ·
+**Plane:** Vocabulary (capability manifest + presentation-plan IR) + the cross-cutting law/contract ·
 **Domain:** both · **Substrate:** defines the split · **Phase:** v1
 Read [`../README.md`](../README.md) first — the model, the law + contract, the doc
 template, the fan-out protocol. This is the local map.
@@ -14,9 +14,10 @@ consumer API — it is the *contract* layer:
   authors shaders"; agnostic names, platform-native defaults).
 - **The substrate & hosting model** — `hosted` vs `expo-view`, and the Expo Host
   conflict (#46549) that `requires.substrate` encodes.
-- **The capability manifest / IR / lowering schema** — the single source of truth that
-  every other folder dispatches against. This *is* the Vocabulary plane.
-- **The adapter-vs-compiler decision** — the two manifest-consumer strategies.
+- **The capability manifest / lowering schema** — the leaf property/uniform capability authority.
+- **The presentation-plan IR** — the versioned temporal graph that composes those leaves.
+- **The compiler-role decision** — capability dispatch, runtime plan compilation, runtime shader
+  compilation, and the deferred build-time shader emitter.
 - **The state-ownership model** (`04`) — who owns desired state / the tree / layout /
   presentation / pixels; the spine beneath layout, presence, children, and animation.
 - **The native boundary decision** (`05`) — Expo Modules vs Nitro vs RN Runtimes vs raw
@@ -40,14 +41,16 @@ care and update downstream consumers in lockstep.
 | 00 | thesis-and-personas | the goal, personas, the law | researched |
 | 01 | substrates-and-hosting | hosted vs expo-view; Host conflict | researched |
 | 02 | capability-ir-and-lowering | ★ the manifest schema, IR, lowering ladder | researched |
-| 03 | adapter-vs-compiler | the two consumer strategies (one manifest) | researched |
+| 03 | adapter-vs-compiler | adapter/runtime-plan/shader compiler roles | researched |
 | 04 | state-ownership-and-boundaries | who owns which state across the stack (the spine for layout/presence/children) | researched |
 | 05 | native-boundary-decision | the JS↔native boundary mechanism (ADR) | researched |
+| 06 | presentation-plan-ir | ★ normalized cross-domain plan + runtime compiler boundary | researched · implementation pending |
 
 ## Feeds
 
 - **Consumes ←** nothing (this is the root of the dependency order).
-- **Feeds →** everything. `02` directly feeds `5-realization` (renders its columns),
+- **Feeds →** everything. `02` directly feeds `5-realization` (renders its columns), while `06`
+  feeds the native program compiler/runtime;
   `2-effects`/`3-motion` (the nodes), `1-surface` (adapter dispatch), `4-runtime`
   (clock/`requires`).
 
@@ -59,8 +62,8 @@ scope lands:
 - Resolve `02`'s own open questions: per-shader uniform typing location, composition
   modes in the schema, manifest partitioning, the `feature` flag vocabulary, the
   `via:'lib'` dependency contract.
-- **Motion in the manifest — done.** `02` carries **one** `kind:'driver'` `motion` node
-  (content + effect rungs); `appear` / `dismiss` / presence are **orchestrations over it**
-  (`3-motion/41`–`42`), not separate nodes. The IR covers both domains under one schema.
+- **Motion leaves in the manifest — done.** `02` carries target/clock/source driver capabilities.
+  Temporal structure is now deliberately separate in `06`, rather than forcing sequence/parallel/
+  repeat into `CapabilityNode`.
 - Confirm the law is stated strongly enough that no downstream folder invents a
   cross-platform-uniform default.

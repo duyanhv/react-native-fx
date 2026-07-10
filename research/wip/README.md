@@ -23,7 +23,7 @@ ledger process; when it's abandoned, delete it.
   (parametric multi-source = additive; height-field simulation = gated regime C). Android-only over
   live content; iOS only over fx-owned content. Enabled by DEF-020 (imperative handle) / DEF-011
   (gesture) / DEF-006 (UI-thread channel); its animation composes through the canon animation
-  grammar (`3-motion/41` decision 15) — so it is **post-v2**. Findings + placement only — no
+  program semantics (`3-motion/43`) — so it is **post-v2**. Findings + placement only — no
   decision, no ledger row.
 - [`native-slot-layout-transitions.md`](./native-slot-layout-transitions.md) — post-v2/v3
   exploration for native layout-continuity transitions without copying Reanimated's full
@@ -43,7 +43,7 @@ by each row.
 
 | WIP | Resolution | Canonical owner | Next task shape |
 |---|---|---|---|
-| [`native-animation-api-extraction.md`](./native-animation-api-extraction.md) | **Promoted (DOC-034, 2026-06-29).** The pending Android/Compose/Material rows were source-backed, then the hybrid timing direction, the `target` → `state` → `clock.phase` → `clock.keyframes` → `source` sequencing, and the native-names-private-to-lowering rule were ratified into canon — principle-only, no public API frozen, no DEF row. | `0-spine/02` d17, `3-motion/41` d15, `4-runtime/34`, `5-realization/structure.{ios,android}.md` | Done (docs-only). Later DEF rows for `transition` expansion, `FxView state`, `clock.phase`, `clock.keyframes`, or Lane 1 `source` spawn only when a consumer exists. |
+| [`native-animation-api-extraction.md`](./native-animation-api-extraction.md) | **Evidence folded into DOC-036 (2026-07-10).** DOC-034 source-backed the platform APIs; DOC-036 replaces its principle-only rung sequence with the general user-authored presentation-program architecture and build phase. | `0-spine/06`, `3-motion/43`, `1-surface/58`, `4-runtime/37`, `5-realization/structure.{ios,android}.md` | Done. Use the WIP only for source evidence; Phase P / DEF-029→DEF-030→DEF-031→DEF-032→DEF-033 own implementation. |
 | [`anchored-reveal-and-library-shape.md`](./anchored-reveal-and-library-shape.md) | Promote only the boundary and surface direction next: `FxAnchor`/`FxReveal` read RN geometry, animate an fx-owned shell/chrome, and stay Boundary A unless outside siblings must reflow. Do not build camera reveal until a product screen needs it. | `0-spine/04`, `0-spine/05`, `1-surface/50`, `3-motion/40`, `5-realization/structure.{ios,android}.md` | Recommendation-pass, then a feature spec if triggered. The first spike is anchor rect → bottom-half panel, non-uniform shell transform, radius/chrome morph, content handoff, and interruption proof. Boundary L stays out. |
 | [`interactive-content-distort.md`](./interactive-content-distort.md) | Keep parked as a named post-v2 feature. The additive path is Android parametric ripple over live RN content: native touch/source state maps into content-distort uniforms. The height-field simulation stays Lane 2 / regime C until the Lane 1 falsifying test proves it necessary. | `2-effects/23-filters.md`, `3-motion/40`, `5-realization/structure.android.md`, plus the Lane 1 sections in `0-spine/04` and `0-spine/05` | Trigger-gated DEF only when a real water-ripple consumer exists. Resolve impulse surface, source budget, and decay-envelope home in that spec. iOS live-content ripple remains out-of-scope by rule #4. |
 | [`native-slot-layout-transitions.md`](./native-slot-layout-transitions.md) | Keep parked and split the problem. First ratify reserved-size `FxFlow` as a bounded slot island over `FxGroupView`; later run a separate measured-content sizing spike if a product needs outside siblings to reflow. Do not start with arbitrary layout animation or a Fabric mutation proxy. | `0-spine/05`, `4-runtime/33-shadow-nodes-and-layout.md`, `4-runtime/35-view-state.md`, `5-realization/structure.{ios,android}.md` | Two possible future tasks: a reserved-size `FxFlow` recommendation-pass/spec, then a measured-content Boundary L spike. The measured-content spike is the only place to reconsider raw Fabric/shadow-node mechanics. |
@@ -53,14 +53,10 @@ canonical doc still cites stale wording.
 
 ## Retired / historical (not active explorations — kept for derivation history)
 
-- [`native-animation-api-extraction.md`](./native-animation-api-extraction.md) — **grammar
-  promoted to canon (DOC-034, 2026-06-29).** The hybrid timing direction, the `target → state →
-  clock.phase → clock.keyframes → source` sequence, and the native-names-private-to-lowering rule
-  now live in `3-motion/41` decision 15, `0-spine/02` decision 17, `4-runtime/34 §The spring-axis
-  divergence`, and `5-realization/structure.{ios,android}.md §motion`. Promotion was
-  principle-only — no public API frozen, no DEF row. Retained for derivation history: the
-  source-backed concept/API tables (incl. the §Android API extraction pass) and the unfrozen
-  `FxTransition` type sketches. Cite the canonical docs.
+- [`native-animation-api-extraction.md`](./native-animation-api-extraction.md) — **source evidence
+  folded into the canonical program architecture (DOC-036, 2026-07-10).** Retained for the native
+  API extraction that informed `06`/`43`/`58`/`37` and the platform mechanics. The old rollout
+  sequence and public type sketches are non-authoritative.
 - [`capability-boundary-classifier.md`](./capability-boundary-classifier.md) — **promoted to canon
   (DOC-026).** The A/B/L boundary taxonomy, the source-channel + substrate-depth axes, the
   escalation regimes, the two-lane model, the sorting rule, and the nine-question gate now live in

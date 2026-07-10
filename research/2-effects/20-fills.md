@@ -56,7 +56,9 @@ content.
 ## Runtime behavior
 
 - **static** — the V1 renderers draw a fixed platform-default gradient; only `intensity` varies.
-- **state-eased** when `intensity` changes discretely, eased by `transition`.
+- **discrete today** — `intensity` changes as a prop update. Native easing becomes executable when
+  the effect channel registers with the presentation-program runtime (`37`); the current builder's
+  recorded `transition` metadata is not wired (`55`).
 
 ## Degradation
 

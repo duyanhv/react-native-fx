@@ -64,14 +64,15 @@ views opt out** — `shouldBeRecycled() = false`, so fx's views are **never recy
 (verified on SDK 56, iOS + Android, 2026-06-08). Recycling is therefore **not an active
 Expo-view hazard**; no per-view reset hook is needed.
 
-## The content-motion runtime (same rules, different resources)
+## The content and program runtime
 
-The content-motion runtime (`33`–`35`) is no GPU loop, but it owns lifetimes and obeys the
+The content-motion runtime (`33`–`35`) and program coordinator (`37`) own lifetimes and obey the
 same contract:
 
-- **Pause off-window/backgrounded** — the `FxAnimationDriver`'s native animations
-  (`CASpringAnimation` / View animations) pause when `window == nil` or backgrounded, via the
-  same `updatePausedState()` triggers; a presence envelope mid-flight *holds*, not burns.
+- **Suspend off-window/backgrounded** — invalidate queued successors first, then suspend each
+  execution island using its platform-safe mechanic. iOS must not change timing on the layer that
+  carries React Native descendants; Android springs cancel and later restart from retained value,
+  velocity, and target. Timed property animators may use native pause/resume (`37`).
 - **Idempotent teardown** — releasing the `FxPresenceCoordinator`/driver stops in-flight
   animations and clears the wrapper handle; safe to run twice.
 - **Teardown during exit (the edge, `35`)** — split by whether a JS receiver survives. A
@@ -82,6 +83,9 @@ same contract:
   to hear it. Either way it must **never leak the retained-exiting child**.
 - **Recycling** — a recycled content wrapper resets coordinator state (phase, in-flight
   target) from current props — the same self-sufficiency rule as the shader surface.
+- **Program teardown** — increment the generation, cancel islands, clear dependency barriers and
+  marker queues, then release target registrations. A stale completion can never advance a new
+  run.
 
 ## Decisions
 
@@ -100,6 +104,9 @@ same contract:
 7. **The content-motion runtime obeys the same lifecycle** — pause off-window/backgrounded,
    idempotent teardown, and a defined teardown-during-exit path (`35`); never leak the
    retained-exiting child.
+8. **Program suspension is primitive-specific, not one generic pause call.** The coordinator
+   preserves logical run state while each execution island uses a platform-safe suspend/rebase
+   mechanic (`37`).
 
 ## Resolved
 

@@ -1,6 +1,6 @@
 # 7-implementation · implementation blueprint — the build-ordered execution plan
 
-**Plane:** cross-cutting (execution) · **Domain:** both · **Substrate:** both · **Phase:** v1 + v2
+**Plane:** cross-cutting (execution) · **Domain:** both · **Substrate:** both · **Phase:** v1 + v2 + Phase P
 Read [`../README.md`](../README.md) first — the model, the law + contract, the doc
 template, the fan-out protocol. This is the local map.
 
@@ -36,9 +36,9 @@ consumes both by ID.
 
 | id | doc | owns | status |
 |----|-----|------|--------|
-| — | blueprint | the 9-unit build sequence (phase V1 + V2) with contracts, precedents, decisions | researched |
-| — | architecture | target folder structure, the overall orchestrator (`FxNativeView`), the runtime object model, and the two execution paths | researched |
-| — | data-layer | the materialized data — manifest data, select(), presets, tune formulas, vocabularies, shader catalog, resolved inconsistencies, confirmed decisions | researched |
+| — | blueprint | shipped phases plus Phase P's native presentation-program build chain | researched |
+| — | architecture | target folder structure, Expo boundary, leaf flows, and native program compiler/coordinator | researched |
+| — | data-layer | manifest data, presentation-plan data, public vocabularies, presets, and materialized values | researched |
 | — | subtask-protocol | the authority chain + cross-check protocol + subtask template for turning a unit into a verifiable subtask | researched |
 | — | decision-ledger | the cross-plane index of in-flight decisions — status, owner, blocker, close condition per entry | researched |
 | — | progress | the durable execution tracker — one row per subtask (state, type, device, consumes/closes, proof); lifecycle rules in `subtask-protocol` | researched |
@@ -60,4 +60,6 @@ A planned `implementation-plan.md` — the ordered build phases that consume the
   platform.
 - Unit 9 (Runtime Objects) — Expo SharedObject identity stability across Fabric commits
   (the `05` falsification test).
+- Build Phase P in dependency order: program IR → native compiler/content backends → keyed effect
+  targets → public binding/mixed-domain verification.
 - Keep the `Depends on` graph accurate as units adjust scope during implementation.

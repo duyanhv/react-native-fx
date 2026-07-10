@@ -419,10 +419,72 @@ The driver node (`02`) lowers two ways, by **target**:
   (`requires {os:17 · 16 for .animation, hosted}`). Drive a hosted effect's own targets
   (intro/outro/state) — the native side of the eased-`transition` channel (`40`); JS sets
   discrete targets, SwiftUI animates between them. `.animation(value:)` realizes the `state`
-  rung; `PhaseAnimator`/`KeyframeAnimator` are the `clock.phase`/`clock.keyframes` rungs in the
-  grammar sequence (`41` decision 15). Those two are **additive future rungs** — confirmed to
-  exist but not yet signature-extracted (`UnitCurve` likewise); they build when a consumer pulls
-  them, with no public API frozen here.
+  rung; `PhaseAnimator`/`KeyframeAnimator` are the hosted-effect `clock.phase`/
+  `clock.keyframes` counterparts in the grammar sequence (`41` decision 15). Those hosted rungs
+  remain additive: confirmed to exist but not yet signature-extracted (`UnitCurve` likewise).
+- **content phase prototype** — `FxView` phase mode mounts RN content in a dedicated
+  `FxPhaseView` intermediate container and runs an ordered snapshot of named
+  `FxAnimationVector` targets through the existing `FxAnimationDriver`. Each phase uses the
+  render-server-first `UIView.animate(springDuration:bounce:)` path; a trigger interruption calls
+  the driver directly so its presentation-value + `SwiftUI.Spring` velocity handoff remains the
+  retarget mechanic. A successful completion records one semantic phase boundary and posts the
+  successor to the main queue behind a run-generation/index guard. JS never schedules a phase or
+  receives a frame. The first phase seats the initial run; native last → first retargeting owns
+  repeat. The prototype cancels to the presentation value, retains its target without an event,
+  and retargets that phase on resume. The general program backend below owns the stricter
+  lifecycle rule and must not pause the React Native carrier layer hierarchically. Reduced
+  motion bypasses the chain: one-shot seats its final phase, repeat seats its first; an all-equal
+  repeat also parks at the first phase. Requires iOS 17 and `expo-view`; no SwiftUI host ever wraps
+  RN content to obtain `PhaseAnimator`. Treat `FxPhaseSequence` as compatibility input, not the
+  public program grammar (`43`).
+
+### Presentation-program backend
+
+`FxProgramCompiler` lowers one bound `FxPresentationPlan` into UIKit/Core Animation islands and
+native dependencies. It does not select one universal animation API.
+
+| Program shape | Preferred iOS realization |
+|---|---|
+| One content target with native spring intent | Existing `FxAnimationDriver`; render-server-first spring and retarget handoff |
+| Interruptible timed content target | `UIViewPropertyAnimator` |
+| Timed keyframe track on an fx-owned layer | `CAKeyframeAnimation` with explicit values and key times |
+| Concurrent timed tracks sharing one local clock | `CAAnimationGroup` |
+| Mixed spring/timed sequence or repeat | `FxProgramCoordinator` dependency graph over the islands |
+| Hosted fx effect leaf | SwiftUI `.animation`, `phaseAnimator`, or `keyframeAnimator` only when SwiftUI owns the effect tree |
+| GPU uniform or exact mixed synchronization | One `CADisplayLink`/`MTKView` logical-time island writing fx-owned state |
+
+Pure timed subtrees collapse into a Core Animation group when that preserves semantics. Springs
+remain settle-driven; the compiler never invents a duration just to fit them into a timed group.
+`sequence` advances from island completion, `parallel` uses a native barrier, and `repeat` rewires
+the compiled dependency graph behind a generation guard.
+
+`UIViewPropertyAnimator` stays on the timed-tween path initially. Physical spring parameters route
+through the existing `FxAnimationDriver`; `UISpringTimingParameters` derives an effective duration
+for that physical form and does not turn the spring into an authored fixed-duration timeline. A
+future interactive scrub must pause before assigning `fractionComplete` and choose
+`scrubsLinearly` explicitly.
+
+The current `MTKView` backend keeps its existing display-link path. If a later island drives a
+`CAMetalLayer` directly on iOS 17+, prefer `CAMetalDisplayLink` for drawable-aware Metal timing.
+On display-link paths that support it, configure `preferredFrameRateRange` rather than assuming one
+fixed rate so ProMotion cadence and the coordinator's throttle policy remain explicit.
+
+The compiler updates the model value to the intended target before installing an explicit Core
+Animation. On interruption it samples the presentation value, removes only animations keyed by
+fx, writes the sampled value without implicit animation, and rebases the replacement island. It
+does not rely on fill mode to preserve final state. A transform origin compiles as
+`T(origin) × transform × T(-origin)`; it never mutates `anchorPoint` on the React Native carrier.
+
+**Lifecycle constraint:** never pause the `CALayer` that carries React Native children by changing
+`speed`, `timeOffset`, or `beginTime`. Core Animation timing is hierarchical, so that would also
+freeze descendant React Native animations. An interruptible `UIViewPropertyAnimator` may pause.
+Otherwise snapshot and remove only fx-owned animations, retain the executable state, and rebase on
+resume. Layer-time pause is allowed only on a leaf layer wholly owned by fx.
+
+`FxProgramCoordinator` observes `UIAccessibility.reduceMotionStatusDidChangeNotification` as well
+as reading `UIAccessibility.isReduceMotionEnabled` when a run starts. A finite program resolves to
+its final stable target. An infinite program parks at its initial stable state. The setting change
+increments or checks the active generation before it changes any island.
 
 ### `reveal` (anchored reveal — `FxReveal`, DEF-027)
 
@@ -540,3 +602,11 @@ Writing this column fed gaps back into `02` — now closed:
 - `30-interaction-and-gestures.md` — the `expo-view` recognizer mechanics.
 - Apple docs — MeshGradient, glassEffect, colorEffect/ShaderLibrary, TimelineView,
   symbolEffect, MTKView/CADisplayLink (this doc's § version gates is the index).
+- Apple `UIViewPropertyAnimator`, `CAKeyframeAnimation`, `CAAnimationGroup`, and Core Animation
+  model/presentation-layer and timing documentation — the presentation-program lowering and
+  lifecycle constraints.
+- Apple [`UIViewAnimating.fractionComplete`](https://developer.apple.com/documentation/uikit/uiviewanimating/fractioncomplete),
+  [`UIViewPropertyAnimator.scrubsLinearly`](https://developer.apple.com/documentation/uikit/uiviewpropertyanimator/scrubslinearly),
+  and [`CAMetalDisplayLink`](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink)
+  — paused scrubbing, default scrub pacing, and variable-rate Metal display timing. The physical
+  spring duration qualification is also explicit in Xcode 26.5's `UITimingParameters.h`.

@@ -1,7 +1,7 @@
 # Motion vocabulary (the agnostic primitives)
-Status: researched (semantics) · the executing runtime is open (→ 4-runtime/33–35)
-Phase: v1 (semantics) · v2 (the owned runtime)
-Feeds: 42-presence-and-lifecycle.md, 50-api-and-presets.md, 55-composition-chain.md
+Status: researched (leaf semantics) · program composition is specified in 43
+Phase: v1 target semantics · v2 presentation-program runtime
+Feeds: 42-presence-and-lifecycle.md, 43-animation-program.md, 50-api-and-presets.md
 Owns: the agnostic motion IR (semantics). Mechanics → 4-runtime + structure.{ios,android}.
 
 ## Why this matters
@@ -91,7 +91,8 @@ fx.motion.identity()                   // → {}  (the fallback shape)
 (edge travel) carries a **token native resolves** to a concrete delta from the post-layout
 frame (`42`/`33`) — JS never needs the view's size. The owning `motion` *map key* supplies
 the lifecycle/state meaning (so `motion={{ exit: fx.motion.edgeIn() }}` has one source of
-truth); timing comes from the component's `transition` (or `.animate()` on an effect step).
+truth); timing comes from the component's `transition` or the animation-program leaf that
+consumes the spec (`43`).
 **`from`/`to` are *builder inputs*, not fields** — they resolve to a `translateX/Y`
 **measured token** (`{ measure: 'edge' }`) whose magnitude the **native measurement
 contract** (`42`/`33`) fills in.
@@ -126,36 +127,25 @@ rule applies to presence phases and mounted states alike.
 
 The four props are sugar over a deeper layer: an animatable property — a content channel
 or an effect uniform, the same thing — bound to a **native driver** (`02` decision 14).
-Three drivers: **`target`** (discrete state → platform-native spring; what ships today),
-**`clock`** (a native timeline: loop, pulse, keyframe sequence, stagger), **`source`**
-(a native scroll/gesture value, mapped natively — `40` decision 7). `preset="transient"`
-expands to a `target`-driver binding with platform-native springs; the four-prop front
-door does not change. `target` + `clock` build first; `source` is V2 and substrate-tiered.
+Three driver families remain useful leaf classifications: **`target`** (a discrete target),
+**`clock`** (native logical time), and **`source`** (a native scroll or gesture value, mapped
+natively — `40` decision 7). `preset="transient"` expands to a target binding with
+platform-native springs. A user program composes these leaves through the versioned presentation
+plan (`06`/`43`); it does not expose platform driver types.
 
-### The grammar sequence and the hybrid timing principle
+### The leaf families and the hybrid timing principle
 
-The driver layer rolls out in one canonical order (DOC-034, source-backed against SwiftUI
-and the Android animation stack):
+- **`target`** moves one or more channels to a discrete value. A named mounted state is target
+  semantics, not another animation primitive.
+- **`clock`** supplies native logical time for delays, timed keyframes, repeats, and effect-frame
+  execution.
+- **`source`** maps a native scroll or gesture value to channels without a frame stream through
+  JavaScript.
 
-```
-target → state → clock.phase → clock.keyframes → source
-```
-
-- **`target`** is the shipped driver — a discrete value, platform-native spring out.
-- **`state`** is *target semantics, not a new animation API* — a named discrete state
-  (`idle`/`selected`) selects a `motion` shape and rides the **same `target` driver**. Its
-  native counterparts are SwiftUI `.animation(value:)` and Compose `updateTransition`
-  (one state, many properties, per-edge spec). It needs no new driver node.
-- **`clock.phase`** then **`clock.keyframes`** are two rungs of the **`clock`** driver, in
-  that order — phase (a native phase loop / one-shot) before keyframes (an explicit
-  value-at-time timeline), because keyframes are more expressive and easier to over-build.
-  Their native counterparts are known — SwiftUI `PhaseAnimator` / `KeyframeAnimator`, Android
-  `android.animation` `AnimatorSet` + `Keyframe`/`PropertyValuesHolder.ofKeyframe` and Compose
-  `keyframes`/`infiniteRepeatable`. They are **additive future rungs**, not a frozen public
-  API: the Android side is source-backed; the iOS `PhaseAnimator`/`KeyframeAnimator`/`UnitCurve`
-  surfaces are confirmed to exist but their detailed signatures are not yet extracted.
-- **`source`** is the Lane 1 driver — already canon (`40`, `0-spine/05`); the sequence just
-  ends there.
+These are leaves, not the user grammar. `FxAnimationProgram` supplies `sequence`, `parallel`,
+`repeat`, `delay`, `marker`, `to`, and `keyframes` above them (`43`). The native compiler may
+collapse a timed-only subtree into one platform timeline or retain a dependency graph when springs
+and timed nodes mix (`37`).
 
 **The hybrid timing principle.** A timing override carries a *combined default intent* that
 the native resolver lowers per platform, plus *optional per-platform expert blocks*. The rules:
@@ -174,10 +164,36 @@ carry genuinely different shapes per platform (Decision 11). This pass promotes 
 the concrete public field names stay derivation history in `research/wip`, unfrozen until a real
 consumer pulls a rung.
 
-### One driver node, two targets
+### The phase prototype
 
-The vocabulary lowers to a single manifest node — **`motion` (`kind:'driver'`)** — whose
-ladder splits by *what is animated* (`0-spine/02`):
+DEF-022 proves that both platforms can sequence spring targets over one fx-owned content wrapper
+from native completion callbacks:
+
+```ts
+type FxPhase = { phase: string; motion: MotionSpec };
+type FxPhaseSequence = {
+  trigger: number;
+  phases: readonly [FxPhase, FxPhase, ...FxPhase[]];
+  repeats?: boolean;
+};
+type FxPhaseChange = {
+  phase: string;
+  index: number;
+  finished: boolean;
+  interrupted: boolean;
+  sequenceFinished: boolean;
+};
+```
+
+That syntax is a **prototype compatibility shape**, not the final user grammar. Preserve its
+generation guards, completion cursor, interruption behavior, lifecycle parking, and reduced-motion
+endpoint rules. Generalize the public surface to `FxAnimationProgram` (`43`/`58`) and lower the
+prototype as a simple `sequence(to(...))` program during migration.
+
+### The target driver has two realization targets
+
+The target side of the vocabulary lowers to **`motion` (`kind:'driver'`)**, whose ladder splits by
+*what is animated* (`0-spine/02`). `clock.phase` lowers through the sibling `clock` node above.
 
 | Target | iOS rung | Android rung | Substrate |
 |---|---|---|---|
@@ -188,18 +204,20 @@ Content motion is **transform/opacity only** on the **fx-owned wrapper** (carryi
 `33`), so hit-testing geometry moves with it and **touch survives** (rule #4). The native animator owns timing; fx sets
 discrete targets (the contract, `40`).
 
-### `presence` and `.animate()` are orchestrations, not new primitives
+### Presets and presence compile to programs
 
-`FxPresence` (`54`) composes `motion` into an enter/hold/exit envelope keyed by `visible`
-+ `preset`; the chain's `.animate()` (`55`) attaches a `transition` to a stacked layer.
-Both dispatch to the `motion` rungs. The lifecycle/role layer lives in the runtime
-(`33`–`35`) and surface, not the manifest.
+`FxPresence` (`54`) composes `MotionSpec` leaves into an enter/hold/exit lifecycle keyed by
+`visible`. `FxView` state mode selects target leaves. The native presentation compiler may lower
+both through the same executable model as a user program while their preset-first surface remains
+compact (`37`/`58`). `EffectStack.animate()` is not part of this model; the keyed effect-target
+task removes that unpublished inert prototype metadata (`55`).
 
 ### Platform-exclusive motion
 
-Genuinely platform-only motion (SwiftUI `phaseAnimator`-style phase cycling; Android M3
-shape morph) is expressed the `shape-morph` way — a platform-only node with an empty
-ladder on the other side, degrading to `{via:'none'}`. Agnostic where shared; honestly
+Genuinely platform-only motion (for example Android M3 shape morph) is expressed the
+`shape-morph` way — a platform-only node with an empty ladder on the other side, degrading to
+`{via:'none'}`. Shared ordered phase semantics use the agnostic `clock` node even when each
+platform lowers it through different private primitives. Agnostic where shared; honestly
 platform-only where exclusive; never a fake-agnostic shape.
 
 ## Verifying the law (operational test)
@@ -232,24 +250,22 @@ auditable; it lives with the preset catalog in `42`/`56` and is filled on device
    animatable properties; customize by intent, biased to the platform.
 3. **The law is shape-native, not curve-native** — a platform-native default may diverge in
    timing *and* shape (origin, distance, edge/anchor, geometry, interruption). This doc holds it.
-4. **Presence and the chain consume `motion`** — no separate primitive.
+4. **Presence and programs consume motion leaves.** Presence is lifecycle sugar; a user program
+   supplies temporal control flow. Neither adds a manifest leaf.
 5. **Platform-exclusive motion = empty-ladder node**, not forced agnostic.
 6. **`preset` / `motion` / `tune` / `transition` are four distinct jobs** — `preset`
    resolves the whole behavior per platform; `motion` is the explicit cross-platform shape
    override; `tune` adjusts intent inside the platform family; `transition` is expert timing.
    *(V1 ships the `preset`/`motion`/`transition` triad; `tune` is deferred — Decision 13.)*
 7. **Presets are behavior-named, not UI-named** (`transient`/`lift`, never `toast`/`card`);
-   `motion` is a typed map, *different per component* (phases vs states), never one universal map.
+   `motion` is a target shape or a surface-scoped map, never the general program graph.
 8. **Motion-map fallback** = `userMotion[key] ?? presetMotion[key] ?? identity`; no implicit
    reverse; unknown keys → identity (with a dev warning).
-9. **Reduce-motion is instant degradation.** When the OS reduce-motion or animation-scale
-   setting is active (iOS `UIAccessibility.isReduceMotionEnabled`, Android
-   `Settings.Global.TRANSITION_ANIMATION_SCALE` = 0.0 or `ANIMATOR_DURATION_SCALE`
-   = 0.0), the animation driver sets all motion envelopes to 0 duration — snap to
-   target, no interpolation — and fires `onTransitionEnd` immediately. This applies to
-   all content motion (presence enter/exit, state transitions). Opacity-only degradation
-   is a deferred V2 refinement. Decorative effects (shaders, materials) have their own
-   native clock and are not gated by the motion reduce-motion policy in V1.
+9. **Reduce-motion is an execution policy.** Preset/state content motion snaps to its target under
+   the shipped policy. A finite user program resolves to its final stable target; an infinite
+   program parks at its declared initial stable state so a zero-duration repeat cannot spin
+   (`43`). The native runtime observes platform setting changes during a run (`37`). Effect clocks
+   that are not part of a program retain their capability-specific accessibility policy.
 10. **The vocabulary rides the driver layer (DOC-009, 2026-06-10).** `preset` / `motion` /
     `tune` / `transition` are sugar over *animatable properties bound to native drivers* —
     `target` / `clock` / `source` (`02` decision 14, `40` decision 7). The four-prop front
@@ -300,21 +316,14 @@ auditable; it lives with the preset catalog in `42`/`56` and is filled on device
     "platform timing + chosen edge"; and a single `edge=` spanning both phases would imply a
     reverse — conflicting with **no implicit reverse** (Decision 8). Reconsider only if the
     `motion` map demonstrably fails a real use case.
-15. **The animation grammar is sequenced, and timing is hybrid (DOC-034, 2026-06-29).** The
-    driver layer rolls out in the order `target → state → clock.phase → clock.keyframes →
-    source`; `state` is target semantics on the existing `target` driver (SwiftUI
-    `.animation(value:)` / Compose `updateTransition`), not a new node; `clock.phase` precedes
-    `clock.keyframes` as two `clock`-driver rungs; `source` is the already-canon Lane 1 driver
-    (`40`). Timing overrides are **hybrid**: a combined default intent the resolver lowers per
-    platform, plus optional per-platform expert blocks that refine **timing only, not shape** —
-    omit a side to keep its tuned default; the resolver rejects unsupported combinations rather
-    than approximating. The hybrid shape is forced by the source-backed spring-axis divergence
-    (Android `dampingRatio + stiffness` across `dynamicanimation` *and* Compose vs iOS
-    `duration + bounce`; Decision 11). This decision ratifies the **principle and ordering** —
-    `clock.phase`/`clock.keyframes` are additive future rungs with known native counterparts
-    (the iOS `PhaseAnimator`/`KeyframeAnimator`/`UnitCurve` signatures are not yet
-    extracted), and no public type name is frozen; the sketches stay in `research/wip`. A rung
-    builds only when a real consumer pulls it (no implementation row from this pass).
+15. **The animation grammar is a presentation program; timing remains hybrid (reframed
+    2026-07-10).** `target`, `clock`, and `source` classify leaves. `FxAnimationProgram` owns
+    temporal composition (`43`) and `FxPresentationPlan` owns the normalized graph (`06`). Timing
+    carries shared intent plus optional per-platform expert blocks because Android springs use
+    damping ratio and stiffness while iOS springs use duration and bounce. Omit one side to keep
+    its native default; reject an unsupported combination instead of approximating silently. The
+    `FxPhaseSequence` implementation is prototype evidence and compatibility input, not a frozen
+    final grammar.
 16. **The `target` driver gained non-uniform `scaleX`/`scaleY` + normalized `origin` channels
     (DEF-027, 2026-06-29).** The anchored reveal's inverse transform shrinks width and height by
     different factors about the collapsed corner, so the `motion` node's driver IR (manifest

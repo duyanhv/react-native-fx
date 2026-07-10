@@ -35,8 +35,8 @@ interface FilterUniforms {
 }
 ```
 
-Filters compose (chain) in declared order. Values are static config (Regime B); the
-native side may ease them via the `transition` channel (`40`).
+Filters compose in declared order. Values are static config until the program runtime registers
+the filter's keyed channels as executable effect targets (`37`).
 
 ## Lowering (summary — authority is 02 + structure.\*)
 
@@ -74,8 +74,9 @@ operation, not a render-target.
 
 ## Runtime behavior
 
-- **static config eased by `transition`** — e.g. `blur` radius or `saturation` amount eased
-  on change. It has **no native clock of its own** (it rides the layer it modifies).
+- **static config today** — for example, blur radius or saturation amount. A program may animate a
+  supported keyed channel after the filter backend registers it. The filter has no clock of its
+  own; it rides the layer it modifies.
 
 ## Degradation
 
@@ -92,7 +93,8 @@ includes a `filter` step silently drops it — the render-targets below still dr
 1. **`filter` is an internal modifier, not an RN-content wrapper** — a step inside an
    `EffectStack` (over `fill`/`shader` layers, mounted by `<Fx>`/`FxView effect`), never
    around a live RN subtree.
-2. **Filters chain in declared order** and are static config eased by `transition`.
+2. **Filters compose in declared order.** Dynamic values use the program runtime, not effect-stack
+   timing metadata.
 3. **Planned parity node** — native filter modifiers planned on both sides; the Android
    draw-time freedom is noted but not exposed as a wrapper in V1.
 

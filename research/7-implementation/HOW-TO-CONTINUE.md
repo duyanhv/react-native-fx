@@ -27,14 +27,12 @@ chain and lifecycle rules live in [`subtask-protocol.md`](./subtask-protocol.md)
 ## Where the project is
 
 Read [`progress.md`](./progress.md) for the authoritative state — the snapshot below rots. As of
-2026-06-30 (see [`SESSION-HANDOFF-2026-06-30.md`](./SESSION-HANDOFF-2026-06-30.md)):
+2026-07-10:
 
-- **One task is in flight: `FxReveal` chrome step 2 (DEF-028, `device-pending`).** The scale-free
-  radius-morph + clip chrome is implemented both platforms and now **runs on Android for the first
-  time** (a construction crash was fixed) — G1 round + G2 clip visibly pass, iOS all-pass — but a
-  real **collapsed first-mount position** bug remains, with a named prime fix candidate (re-apply the
-  reverted `updateViewLayout` slot-routing, validate on device). **Resume DEF-028 before anything
-  else;** the 2026-06-30 handoff has the resume steps and the remaining gates.
+- **Finish the existing `FxReveal` chrome step 2 (DEF-028, `device-pending`) before Phase P.** Its
+  scale-free radius/clip implementation is on `integration/0.1.x`; iOS passes and Android runs, but
+  the collapsed first-mount position still needs the named `updateViewLayout` rework and remaining
+  device gates. The 2026-06-30 handoff carries the exact resume steps.
 
 - **The native runtime + boundary (Units 1–9) are built, device-proven, and merged** on
   `integration/0.1.x` — effects, materials, shaders, motion, presence, interaction, drag/tilt, the
@@ -47,25 +45,26 @@ Read [`progress.md`](./progress.md) for the authoritative state — the snapshot
   [`v2-capability-baseline.md`](./v2-capability-baseline.md)** — what's shipped, what's iOS-only /
   Android-only, what's trigger-gated (build on demand), and what's deliberately rejected. Read it to
   see the V2 surface area without re-deriving it from the table.
+- **The active direction is native presentation-program compilation (DOC-036 / Phase P).** The
+  library no longer treats `FxView phase` as the extensibility model. `fx.animation.*` builds one
+  immutable cross-domain program; native Swift/Kotlin compilers bind it to the managed content
+  wrapper and keyed fx-owned effects, then execute platform-native islands. Start with DEF-029,
+  then DEF-030, DEF-031, DEF-032, and DEF-033 in dependency order.
+- **DEF-022 is prototype evidence, not the public blueprint.** Preserve its completion-chain,
+  generation, retarget, lifecycle, and reduced-motion findings. Do not add more fields to
+  `FxPhaseSequence`; normalize it into the general program during migration.
 - **Publishing is PARKED** — the `react-native-fxkit` rename + docs/install alignment + npm packaging
   + `skills/` polish (DEF-016) stay out of scope until publishing is explicitly reintroduced. Do not
-  start DEF-016. There is no active feature queued: Android `symbol` and the fx-owned Android
-  `source`/scroll tier are closed. The next useful work is product-value-driven feature work from the
-  trigger-gated backlog or a promoted `wip/` exploration, not a release push.
+  start DEF-016. Android `symbol` and the fx-owned Android `source`/scroll tier are closed.
 - **First geometry-orchestration component shipped (2026-06-29): `FxReveal` (DEF-027, SURF-011).**
   The interactive anchored-reveal spine — collapsed slot → bottom-half panel, sharp + cross-faded +
   interruptible, revealed content touch-reachable — device-verified iOS + Android, merged
   (`f5c3662`). Preset-first (`anchoredMorph`), Boundary A, via the **app-placed reveal-host** contract
-  (`54`/`50`, DEF-003-compatible — no fx portal). Step 2 (chrome: radius morph + clip) and a
-  foreign-anchor `FxAnchor` (the cross-tree frontier) are future rows. Also this session: **DOC-034**
-  promoted the native-animation hybrid grammar to canon (`41` d15/16, `02` d17, `34`); **DOC-035**
-  swept stale comments.
-- **The WIP queue (`research/wip/README.md` §Resolution plan).** `native-animation-api-extraction`
-  is **done** (DOC-034, historical); `anchored-reveal-and-library-shape` is **partly promoted**
-  (DEF-027 step 1 shipped; chrome / `FxAnchor` / `FxFlow` / Boundary L remain its derivation scope);
-  `interactive-content-distort` (water-ripple) and `native-slot-layout-transitions` (`FxFlow`) stay
-  parked until a product trigger. Lane 1 architecture is canon (DOC-032); the resolution plan is
-  DOC-033.
+  (`54`/`50`, DEF-003-compatible — no fx portal). Step 2 chrome is DEF-028 and remains
+  device-pending; foreign-anchor `FxAnchor` stays at the cross-tree frontier.
+- **The native-animation WIP is historical.** DOC-036 supersedes DOC-034's principle-only rollout
+  sequence with canonical program docs: `0-spine/06`, `3-motion/43`, `1-surface/58`, and
+  `4-runtime/37`. Other WIP explorations keep their own triggers.
 
 Each active task keeps a `tasks/<id>/notes.md` with what changed, any unverified claims, and a
 one-line "Next:". Start there to see what the last session did.

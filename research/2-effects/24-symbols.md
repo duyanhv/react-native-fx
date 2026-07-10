@@ -98,8 +98,9 @@ trigger value (e.g. on your button's `onPress`); the symbol does not capture the
 
 ## Events
 
-`onLoad`; `onTransitionEnd` / trigger-complete when a discrete symbol effect finishes (so JS
-can sequence). No per-frame stream.
+`onLoad`; system-owned discrete symbol completion may surface as one semantic trigger-complete
+event. A larger program sequences through native dependencies and reports only its root lifecycle
+or explicit markers. No per-frame stream.
 
 ## Decisions
 

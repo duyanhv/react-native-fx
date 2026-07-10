@@ -19,9 +19,10 @@ only.** Semantics come from `2-effects` / `3-motion`; the per-platform expansion
   direction): **shadow-node & layout** integration, the **animation driver**, and
   **view state / the presence handshake**.
 - **The Expo Modules view boundary** — the native-view authoring base.
-- **The runtime object model** (`36`) — the five stable logical owners (`FxNativeView`,
-  `FxLayoutObserver`, `FxAnimationDriver`, `FxPresenceCoordinator`, `FxEffectRenderer`) and
-  how they collaborate; the research→code bridge.
+- **The runtime object model** (`36`) — proven leaf owners plus `FxProgramCompiler`,
+  `FxProgramCoordinator`, `FxTargetRegistry`, and execution islands; the research→code bridge.
+- **The native animation-program compiler/executor** (`37`) — target binding, execution islands,
+  sequence/barriers/repeat, lifecycle, and semantic program events.
 
 Out of scope: per-platform mechanics (recognizer config, exact API levels) →
 `5-realization`; what to draw/animate (semantics) → `2-effects` / `3-motion`; the JS API
@@ -53,12 +54,13 @@ This is where the hard rules are easiest to break:
 | 34 | animation-driver | the from-scratch native animation engine | researched · device-proven (retarget U6-001/U6-002) |
 | 35 | view-state | mount/unmount coordination, the presence handshake + the lifecycle FSM | researched · device-proven (handshake + FSM U7-001/U7-002) |
 | 36 | runtime-architecture | the object model — who owns what, how they collaborate | researched · device-proven (object model U9, 2026-06-13) |
+| 37 | animation-program-runtime | native plan compiler/coordinator/execution islands | researched · implementation pending |
 | 51 | expo-modules-view | the native-view authoring base (the boundary) | researched |
 
 ## Feeds
 
-- **Consumes ←** `0-spine/01` (substrate), `0-spine/02` (clock / `requires`),
-  `3-motion` (`42` presence semantics, `41` vocabulary), `2-effects` (what to render).
+- **Consumes ←** `0-spine/01` (substrate), `0-spine/02` (leaf capability), `0-spine/06`
+  (plan IR), `3-motion` (`41`/`42`/`43`), `2-effects` (what to render).
 - **Feeds →** `5-realization` (per-platform expansion of these contracts), `1-surface`
   (`FxPresence` and the chain sit on this runtime).
 
@@ -77,4 +79,7 @@ shaped the way it is:
   effect driver split; the frame loop's lifecycle.
 - **`35`** — the deferred-unmount JS↔native protocol; `onTransitionEnd` ordering under
   rapid toggles; source-of-truth on interrupt; teardown that doesn't leak.
-- All of the above is **device-verified** (U5–U9); the JS surface that sits on this runtime is tracked separately in `7-implementation` (`blueprint.md` Phase S / Units 10–14).
+- **`37`** — implement the compiler/coordinator above leaf drivers: pure timed-island lowering,
+  mixed spring/time dependencies, effect target writers, live accessibility/lifecycle changes.
+- The shipped leaf runtime above is device-verified (U5–U9). The program layer remains
+  implementation/device-pending in Phase P (`7-implementation/blueprint.md`).

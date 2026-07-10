@@ -6,6 +6,71 @@
 
 ---
 
+## §0 Presentation-program data model
+
+The architecture has two canonical IRs and one public builder value. Do not merge them:
+
+| Data | Authority | Role |
+|---|---|---|
+| `CapabilityManifest` | `0-spine/02` | Leaf channels, types, platform rungs, feature/API/substrate gates |
+| `FxAnimationProgram` | `3-motion/43` | Immutable user grammar produced by `fx.animation.*` |
+| `FxPresentationPlan` | `0-spine/06` | Versioned normalized graph and target table crossing to native |
+
+```ts
+type FxAnimationProgram =
+  | { kind: 'to'; values: FxAnimationValues; timing?: FxTiming }
+  | { kind: 'keyframes'; durationMs: number; tracks: readonly FxAnimationTrack[] }
+  | { kind: 'delay'; durationMs: number }
+  | { kind: 'marker'; name: string }
+  | { kind: 'sequence'; children: readonly FxAnimationProgram[] }
+  | { kind: 'parallel'; children: readonly FxAnimationProgram[] }
+  | {
+      kind: 'repeat';
+      child: FxAnimationProgram;
+      count: number | 'infinite';
+      mode?: 'restart' | 'reverse';
+    };
+
+type FxAnimationValues = {
+  content?: FxContentAnimationTarget;
+  effects?: Readonly<Record<string, Readonly<Record<string, FxAnimatableValue>>>>;
+};
+
+type FxContentProperty =
+  | 'opacity'
+  | 'scale'
+  | 'translateX'
+  | 'translateY'
+  | 'rotate';
+
+type FxContentAnimationTarget =
+  Pick<MotionSpec, FxContentProperty> & { origin?: Origin };
+
+type FxPresentationPlan = {
+  planSchemaVersion: 1;
+  root: FxPlanNode;
+  targets: readonly FxPlanTarget[];
+  requirements: {
+    finite: boolean;
+    reversible: boolean;
+    needsPresentationCapture: boolean;
+    needsEffectClock: boolean;
+  };
+};
+```
+
+One plan binds to one surface. `content` identifies the managed wrapper. Effect target ids resolve
+to explicit stable `EffectStack` keys. No plan stores a React tag, child index, selector, native
+view pointer, callback, or per-frame function.
+
+The Expo Modules boundary decodes a typed nested record. Native validates the schema version and
+binds all targets atomically before execution. Unsupported required channels reject the whole run.
+`origin` is static `to` metadata. Measured travel is legal in `to` targets and resolves from layout
+when native instantiates the run; content keyframe samples are concrete numbers over the five
+`FxContentProperty` channels.
+
+---
+
 ## §1 CapabilityManifest Data (G1, M1)
 
 > **[research: 02 §The schema]** The manifest is TypeScript — it doubles as the runtime type consumers import.
@@ -218,8 +283,8 @@ const manifest: CapabilityManifest = {
              note: 'intermediate container inside FxSurfaceView; render-server-first springs, FxSpring integrator on retarget; transform-only → touch-safe' },
           { via: 'native', primitive: 'SwiftUI .animation', applyVia: '.animation', clock: 'none',
             target: 'effect', phase: 'v1',
-            requires: { os: 16, substrate: 'hosted' },
-            note: 'fx own drawn layer; SwiftUI spring' },
+            requires: { os: 16, substrate: 'hosted' }, status: 'planned',
+            note: 'eligible fx-owned hosted layer; target registry/executor pending' },
         ],
         android: [
            { via: 'native', primitive: 'SpringAnimation', applyVia: 'View (dynamicanimation)', clock: 'none',
@@ -228,8 +293,8 @@ const manifest: CapabilityManifest = {
              note: 'intermediate container inside FxSurfaceView; androidx.dynamicanimation; touch-safe' },
           { via: 'native', primitive: 'animate*AsState', applyVia: 'Compose', clock: 'infinite-transition',
             target: 'effect', phase: 'v1',
-            requires: { os: 21, substrate: 'hosted' },
-            note: 'fx own drawn layer; Jetpack Compose / M3 springs' },
+            requires: { os: 21, substrate: 'hosted' }, status: 'planned',
+            note: 'eligible only for a Compose-owned effect; current plain-View executor pending' },
         ],
       },
     },
@@ -412,7 +477,7 @@ const effectRung = select(manifest.nodes['motion'], 'ios', {
   deviceOS: 17,
   target: 'effect',
 });
-// → { via: 'native', primitive: 'SwiftUI .animation', target: 'effect', ... }
+// → { via: 'none' } until the planned effect target executor lands
 ```
 
 ---
@@ -610,29 +675,56 @@ effectiveTravel  = measuredEdgeTravel * distanceMultiplier  // view.height * 1.0
 
 ```ts
 interface EffectStep {
+  key?: string;
   node: 'fill' | 'shader' | 'material' | 'filter' | 'symbol';
   uniforms: Record<string, unknown>;
-  transition?: Transition;
 }
 
 interface EffectStack {
-  steps: EffectStep[];
-  transition?: Transition;
+  steps: readonly EffectStep[];
 }
 ```
 
 ```ts
-// fx.effect.mesh({ palette: 'aurora' }).glass({ variant: 'regular' }).blur(8)
+// fx.effect
+//   .mesh({ key: 'background', palette: 'aurora' })
+//   .glass({ key: 'glass', variant: 'regular' })
+//   .blur({ key: 'soften', radius: 8 })
 // → { steps: [
-//   { node: 'fill',   uniforms: { kind: 'mesh', colors: auroraPalette, width: 4, height: 4 } },
-//   { node: 'material', uniforms: { variant: 'regular' } },
-//   { node: 'filter',  uniforms: { blur: 8 } },
+//   { key: 'background', node: 'fill', uniforms: { kind: 'mesh', colors: auroraPalette } },
+//   { key: 'glass', node: 'material', uniforms: { variant: 'regular' } },
+//   { key: 'soften', node: 'filter', uniforms: { blur: 8 } },
 // ]}
 ```
 
+`EffectStack` is static visual topology. The currently shipped `.animate()`/`.defaults()` timing
+records are inert unpublished prototype metadata and are removed when keyed effect targets land;
+real timing lives in `FxAnimationProgram` (`55`/`58`).
+
+### Animation program binding
+
+```ts
+type FxAnimationBinding = {
+  program: FxAnimationProgram;
+  trigger: number;
+};
+
+type FxAnimationEvent = {
+  type: 'start' | 'marker' | 'complete' | 'interrupt' | 'error';
+  trigger: number;
+  marker?: string;
+  finished: boolean;
+  interrupted: boolean;
+};
+```
+
+`FxView` state mode and animation mode are initially mutually exclusive. `<Fx>` accepts a program
+only when it references keyed fx-owned effects. `FxPresence` may accept finite enter/exit programs
+while retaining ownership of the unmount handshake.
+
 ### Transition type
 
-> **[research: 55 §Transition] [research: 41 Decision #11 — per-platform spring authoring (DOC-009)]**
+> **[research: 41 Decision #11] [research: 43 §Timing families]**
 
 ```ts
 type Transition = {
@@ -656,6 +748,10 @@ type SpringSpec = {
   };
 };
 ```
+
+`Transition` remains convenience timing for preset/state surfaces. General programs use the
+explicit `FxTiming` union so a spring leaf and a duration-based keyframe track cannot be mistaken
+for the same timing model.
 
 ---
 
@@ -941,12 +1037,15 @@ rule #2).
 
 ### D1: Single `FxModule` vs multiple
 
-**Resolved**: One `FxModule` (`ReactNativeFx`), registering 3 substrate-specific views per `[architecture §2.2]`:
+**Resolved**: One `FxModule` (`ReactNativeFx`) registers substrate and private mode views. The
+program runtime adds internal compiler/coordinator objects to existing program-capable views; it
+does not require one new public component per operator. Core substrate views remain:
 - `FxHostedView` (default) — decorative effects, hosted substrate
 - `FxSurfaceView` — interactive effects + content motion wrapper, expo-view substrate
 - `FxGroupView` — morph compound, hosted substrate
 
-Each JS component maps to a concrete view class: `<Fx effect>` → `FxHostedView` (decorative) or `FxSurfaceView` (interactive); `<FxPresence>`/`<FxView>`/`<FxPressable>` → `FxSurfaceView`; `<FxGroup>` → `FxGroupView`.
+Private state/phase hosts may remain during migration. `<FxView animation>` and `<Fx animation>`
+bind a plan through their owning surface and register only owned content/effect targets.
 
 **Source**: [ref: expo/ios/Core/Modules/ModuleDefinition.swift] — first view = default, others = `ModuleName_ViewName`.
 **Architecture**: [research/7-implementation/architecture.md §2] [research: 51:38-44]

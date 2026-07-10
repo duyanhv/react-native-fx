@@ -1,169 +1,137 @@
-# Surface: effect composition
-Status: shipped (V1 — builder form for one effect, single render-target; multi-layer composition deferred to its own unit) · researched (API for the full chain)
-Phase: v1
-Feeds: the public package; consumes 02-capability-ir, 20–24; pairs with 41 (fx.motion)
-Owns: the effect-composition builder — `fx.effect.*` → `EffectStack` (visual layers only).
+# Surface: static effect topology
+Status: shipped (single backed render target) · researched (multi-layer topology)
+Phase: v1 topology · animation programs build next
+Feeds: the public package; consumes 02, 20–24; pairs with 58
+Owns: `fx.effect.*` → `EffectStack`, the static topology of fx-owned visual layers.
 
 ## Why this matters
 
-This is the native-chain-flavored way to **stack visual effect layers** — fills,
-materials, shaders, symbols, filters — into one `EffectStack`. It is the escape hatch
-beneath the curated effect preset component (`EdgeGlow`; `56`), and what `<Fx effect>`
-mounts.
+`EffectStack` answers one question: **which fx-owned visual layers exist, in what order, and
+under which stable keys?** It does not answer when a value changes. User-authored time lives in
+`FxAnimationProgram` (`43`/`58`) and the native program runtime (`37`).
 
-**Effects are not motion.** This builder composes *visual layers* only. Enter/exit/state
-*motion* is a separate builder (`fx.motion` → `MotionSpec`, owned by `41`) consumed by
-`FxPresence` (`54`). Keeping the two as distinct types is what stops `FxPresence
-motion={{enter: fx.motion.edgeIn()}}` and `<Fx effect={fx.effect.mesh()}>` from being
-type-confusable.
+Keeping those topologies separate prevents an effect builder from becoming a half-render-tree,
+half-timeline object. It also gives the runtime a stable address for an effect uniform while the
+program remains reusable.
 
 ```tsx
 const look = fx.effect
-  .mesh({ palette: 'aurora' })       // render-target
-  .glass({ variant: 'regular' })     // render-target (material `variant`, not the `effect` id)
-  .glow({ intensity: 0.8 }).animate({ delay: 200 })  // per-step timing override
-  .blur(8)                           // modifier
-  .defaults({ duration: 400 });      // stack timing default
+  .mesh({ key: 'background', palette: 'aurora' })
+  .glow({ key: 'halo', intensity: 0.2 })
+  .blur({ key: 'soften', radius: 8 });
 
-<Fx effect={look} style={…} />              // stack form
-<Fx effect="mesh-gradient" />                // single form (by id) — same component
-<Fx effect="plasma" interactionMode="active" onPress={…} />  // interactive effect surface
+const pulse = fx.animation.sequence([
+  fx.animation.to({ effects: { halo: { intensity: 1 } } }),
+  fx.animation.to({ effects: { halo: { intensity: 0.2 } } }),
+]);
+
+<Fx effect={look} animation={{ program: pulse, trigger: run }} />
 ```
 
-**`<Fx>` is one component** — single (`effect="id"`) or stack (`effect={stack}`); there is
-no separate `FxLayer`. It also owns the **interactive effect** surface: an `<Fx>` whose
-shader is touch-reactive (`interactionMode`, `onPress`, and shader uniforms `pressDepth` /
-`pointerX` / `pointerY` / glow position — `30`). This is *not* `FxPressable`: that wraps
-*your* content and gives it press feedback; `<Fx>` *is* the touch-reactive effect (different
-runtime ownership). Interactive `<Fx>` lives on `expo-view` (`interaction:'fx'`, `01`).
+`<Fx>` remains one component. It accepts a string effect id or an `EffectStack`; there is no
+`FxLayer` component. An interactive effect still uses `interactionMode` on the same surface. That
+surface owns the effect and its recognizer; `FxPressable` owns feedback for developer content.
 
-## How it works (data-first)
+## Data model
 
-The builder has **value semantics** — each call returns a new immutable builder. It
-accumulates an ordered `EffectStack`:
+The builder has value semantics. Each call returns a new immutable stack.
 
 ```ts
-type Transition = { duration?: number; delay?: number; easing?: string; spring?: SpringSpec };
-// SpringSpec is authored per platform (41 decision 11): { ios?: { duration, bounce },
-// android?: { stiffness, dampingRatio } } — omitting a side keeps that platform's tuned default.
+type EffectKey = string;
 
 interface EffectStep {
-  node: 'fill' | 'shader' | 'material' | 'filter' | 'symbol';  // render-targets + the filter modifier — NOT 'motion'
-  uniforms: Record<string, unknown>;  // resolved preset + shallow-merged overrides (50)
-  transition?: Transition;            // per-step TIMING override (from .animate())
+  key?: EffectKey;
+  node: 'fill' | 'shader' | 'material' | 'filter' | 'symbol';
+  uniforms: Record<string, unknown>;
 }
-// `symbol` is a TERMINAL/self-contained step — mount it via <Fx effect="symbol-…"> as a
-// single layer; it is not composed in multi-layer stacks (24). A stack containing `symbol`
-// holds only that one render-target (filters may still apply to it).
 
 interface EffectStack {
-  steps: EffectStep[];                // ordered bottom → top composite order
-  transition?: Transition;            // stack timing default (from .defaults() / <Fx transition>)
+  steps: readonly EffectStep[];
 }
 ```
 
-**`node` excludes `motion`.** `motion` is a *driver*, not a visual layer (`02`) — you do
-not stack it. It is applied to a step's timing via `transition`, or to a typed `motion` map
-on `FxPresence`/`FxView`. A spring is not a layer in the composite.
+An addressable step requires a developer-authored stable `key`. It is not a React key, a native
+view tag, or an array index. The normalized presentation plan addresses its channel as
+`effect:<key>.<uniform>` (`06`). Duplicate keys reject before native execution. A static step that
+no program references may omit the key. The builder must never make an array index part of the
+serialized public contract.
 
-**V1 / Unit-11 scope (DOC-025 / DOC-029).** The `node` union above is the *designed* surface;
-Unit 11 exposes only the **backed** steps until each render target plus an example exists:
-- `shader` and `material` (glass) — backed; exposed.
-- `fill` — narrowed to its rendered intensity-driven subset (the native fill renderers ignore
-  per-call `colors`/`angle`/`kind` — U3-009); the full typed config does not ship as a builder step.
-- `filter` — **`status:'planned'`** (no native renderer — U3-009); `select()` never offers it.
-- `symbol` — ships as a single-layer terminal step via `fx.effect.symbol({ name, animation, … })`;
-  not a composed multi-layer stack step (the terminal note below). No string id (`symbol-*`) exists
-  or will be added: a string id requires a zero-config default, and `name` is the visual identity.
-So Unit 11's builder ships **no `fill` terminal step and no `filter`** until those render targets land.
+`node` excludes `motion`. Motion channels are properties of the managed content wrapper or an
+fx-owned effect target. A spring is an execution policy, not a visual layer.
 
-**Shipped (Unit 11, device-verified 2026-06-20).** `fx.effect.glow`/`.glass`/`.mesh` ship as the
-immutable `EffectStack` builder, consumed by `<Fx effect={stack}>`, which reuses `<Fx effect="id">`'s
-`resolveEffect`→`select()`→mount path for the stack's **one** backed render-target. This is the
-**builder form for one effect with timing/defaults — not composition.** A second render-target
-method on a builder that already holds a step is a dev-warn + no-op (the original step is preserved),
-so the rendered surface stays honest while the multi-layer native compositor below is still a future
-unit. `.animate()`/`.defaults()` record their `Transition` for API stability but are **not** wired to
-native rendering in V1 (no effect-transition channel exists on the substrate views). Builder == string
-form was device-verified on iOS 18 sim + POCO F1 (`fx.effect.glow/glass/mesh` render identically to
-`edge-glow`/`glass`/`mesh-gradient`; the two-render-target chain renders the first step only). `mesh`
-carries **intensity only** (the fill renderer ignores colors/angle/kind — U3-009).
+## Current shipped scope
 
-Each method (`.mesh`/`.glow`/`.glass`/`.blur`) is a JS preset (`50`) pushing a step. `<Fx>`
-is the adapter: it runs `select()` per step (`02`, `target:'effect'`), mounts the native
-layer stack, and the resolved record crosses the bridge **once**. Native composites in
-order and eases each layer per its effective `transition`. *(This per-step composite is the
-designed end-state; V1 backs a single render-target per the Shipped note above.)*
+The shipped builder supports one backed render target. `fx.effect.glow`, `.glass`, and `.mesh`
+produce an immutable stack consumed by `<Fx effect={stack}>`. A second render-target call currently
+warns and keeps the first step because the multi-layer native compositor is not built.
 
-## Effect vs motion — two builders, two types
+The current `.animate()` and `.defaults()` methods record `Transition` values but no native
+effect-transition executor reads them. They are **prototype residue, not a frozen contract**. The
+keyed effect-target task removes them before public program binding; timing intent moves to
+`fx.animation.*`:
 
-| Builder | Produces | Consumed by | Vocabulary |
-|---|---|---|---|
-| `fx.effect.*` | **`EffectStack`** (visual layers/modifiers) | `effect=` on `<Fx>` (`55`) | this doc + `20`–`24` |
-| `fx.motion.*` | **`MotionSpec`** (opacity/transform shapes) | `motion` map on `FxPresence`/`FxView` (`54`/`57`) | `41` |
+```ts
+// Prototype syntax: recorded but not executed.
+fx.effect.glow().animate({ duration: 400 });
 
-Same `fx` namespace, two sub-builders, two non-interchangeable types. `transition`
-(timing) is shared by both but is itself neither — it is `{duration,delay,easing,spring}`.
+// Canonical syntax: an explicit program targets a stable effect channel.
+fx.animation.to(
+  { effects: { halo: { intensity: 1 } } },
+  { kind: 'tween', durationMs: 400 },
+);
+```
 
-## The `.animate()` binding rule (timing)
+No compatibility promise should preserve inert timing metadata. The phase prototype follows the
+same rule: preserve its runtime findings, not its temporary syntax (`43`).
 
-`.animate(t)` carries a **`Transition`** (timing), not a shape:
+## Composition rules
 
-- **`.animate(t)` binds to the immediately preceding step** — a per-step timing override.
-- **The stack default is set explicitly** — `.defaults({transition})` or `<Fx transition>`
-  — never by chain position.
-- **Effective per step = step override ?? stack default ?? platform default** (`41`).
+- Steps composite bottom to top in declaration order.
+- A modifier applies to the fx-owned result before it, never to arbitrary React Native children.
+- `symbol` is terminal and self-contained. A stack containing a symbol contains no other render
+  target, although supported modifiers may apply to the symbol.
+- `content-distort` remains the gated Android opt-in. iOS never hosts React Native content to
+  sample or distort it.
+- The whole resolved stack crosses the Expo Modules boundary as data. JavaScript never sends a
+  layer or uniform update per frame.
+
+## Builder and program separation
+
+| Namespace | Produces | Owns |
+|---|---|---|
+| `fx.effect.*` | `EffectStack` | Static fx-owned visual topology and stable target keys |
+| `fx.motion.*` | `MotionSpec` | One agnostic transform/opacity target shape |
+| `fx.animation.*` | `FxAnimationProgram` | Sequence, parallelism, keyframes, repetition, delays, and markers |
+
+`transition` remains a convenience timing override on preset/state surfaces. It does not become a
+second general timeline. Presets, state transitions, presence, and user programs eventually lower
+to the same native executable model (`37`).
 
 ## Decisions
 
-1. **`fx.effect` → immutable `EffectStack` → one `<Fx>` adapter** (value
-   semantics, one bridge crossing).
-2. **`EffectStack` is visual-only; `EffectStep.node` excludes `motion`.** Motion is a
-   driver applied via `transition`/`enter`/`exit`, never stacked as a layer.
-3. **Two builders, two types** — `fx.effect`→`EffectStack` (here), `fx.motion`→`MotionSpec`
-   (`41`); not interchangeable.
-4. **`.animate()`/`.defaults()` carry `Transition` (timing)**; effective = override ??
-   default ?? platform.
-5. **Self-contained by default; content-distort is the gated opt-in** (Android/V2; rule #4).
-6. **`<Fx>` is one component — single (`effect="id"`) or stack (`effect={stack}`); no
-   separate `FxLayer`.** It also owns the **interactive effect** surface
-   (`interactionMode`/`onPress`/shader uniforms `pressDepth`/`pointerX/Y`, `30`) — distinct
-   from `FxPressable`, which wraps *your* content (different runtime ownership).
-7. **The `fx.effect.*` namespace is accepted as the V1 builder entry point (DEF-015).** The
-   `<Fx effect={fx.effect.*}>` repetition is tolerated because it appears only here, at the
-   layer-3 escape hatch; the front door is the string form `<Fx effect="plasma" />` (`50`).
-   **No bare `effect` export ships in V1** — the builder is reached through `fx.effect.*`
-   only, preserving the `fx.effect`/`fx.motion` symmetry (Decision 3).
-8. **No JSX compound over `EffectStack` — the `fx.effect.*` builder *is* the stack API
-   (SURF-008, DEF-004, 2026-06-14).** fx ships no `Fx.Stack` and no `Fx.Layer`. An
-   `EffectStack` is data composited inside **one** `<Fx>` native surface, crossing the bridge
-   once as a resolved record (Decision 1); a JSX compound's layer-children would therefore be
-   *configuration*, not real native views — forbidden by `50` Decision 4 ("compound only for
-   real native layers") and a re-introduction of the `FxLayer` that Decision 6 already
-   rejected. This matches `Fx.Scroll`'s data-not-children shape (DEF-014, where composited
-   content is a data prop, not children). Revisit only if the builder chain demonstrably
-   fails a real use case.
+1. **`EffectStack` is static visual topology.** It contains layers and stable keys, never temporal
+   control flow.
+2. **`fx.animation.*` owns dynamic composition.** Sequence, parallel, repeat, delay, keyframes,
+   and markers do not belong in the effect builder.
+3. **Addressable effect targets use explicit stable keys.** Static unaddressed steps may omit one.
+   Programs never address array indices, React keys, selectors, or native refs.
+4. **`<Fx>` stays one adapter.** String and stack forms mount through the same surface; no
+   configuration-only JSX compound ships.
+5. **`motion` is not an effect step.** `MotionSpec`, `EffectStack`, and `FxAnimationProgram` remain
+   non-interchangeable types.
+6. **The inert `.animate()` and `.defaults()` records are removed with keyed effect targets.** The
+   unpublished records do not receive a deprecation path or remain as a second timing vocabulary.
+7. **Multi-layer composition remains honest.** Until a native compositor mounts every selected
+   step, the public implementation exposes only the backed single-target subset.
 
 ## Open questions
 
-- ~~**The deferred JSX-compound skin** (`<Fx.Stack>`) over the identical `EffectStack` —
-  build now or on demand?~~ **Resolved (SURF-008, DEF-004, 2026-06-14): rejected.** The
-  `fx.effect.*` builder is the stack API; no `Fx.Stack`/`Fx.Layer` JSX compound ships
-  (Decision 8 — config-children violate `50` D4 and reintroduce the `FxLayer` rejected by
-  Decision 6).
-- ~~**`SpringTune` shape**~~ — **resolved: `SpringTune` removed.** The canonical API is
-  `tune = { speed, emphasis, distance }` (`data-layer.md` I2). `Transition.spring` is
-  authored per platform for direct control — iOS `{ duration, bounce }`, Android
-  `{ stiffness, dampingRatio }` — never one cross-platform parameter set (`41` decision 11,
-  DOC-009).
-- ~~**Memoization**~~ — **resolved (SURF-010):** an inline-built `EffectStack` rebuilds each
-  render, but the native side compares stack *values* via `previousProps`, so a rebuild with
-  unchanged content does no native work — no manual memo or `useFx` needed. Verified on SDK 56,
-  iOS + Android.
+- Decide whether a program can target a semantic group of keys after one concrete use case proves
+  that explicit addresses are too verbose. Do not add selectors speculatively.
+- Build and device-prove the multi-layer compositor before claiming full `EffectStack` support.
 
 ## Sources
 
-- Conversation: stacking modifiers → full-composite → self-contained+opt-in distort → the
-  `.animate()` resolution → the effect/motion type split.
-- `02` (the nodes, `select()`, the `target` axis; `motion` is a driver), `50` (the prop
-  language + tiering), `41` (the parallel `fx.motion`/`MotionSpec`), `57` (content primitives).
+- `02` supplies effect leaves and platform lowering eligibility.
+- `06`, `43`, `58`, and `37` own temporal composition, the public builder, and native execution.
+- `20`–`24` own the semantics of each effect capability.

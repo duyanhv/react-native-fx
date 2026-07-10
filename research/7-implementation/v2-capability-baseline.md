@@ -1,4 +1,4 @@
-# V2 capability baseline — current shipped surface (2026-06-28)
+# V2 capability baseline — current shipped surface (2026-07-10)
 
 The standing snapshot of what react-native-fx actually ships after the V2 engine, its as-built
 addenda, and the full public surface landed on `integration/0.1.x`. It is the V2 analog of
@@ -38,6 +38,40 @@ agnostic names, platform-native defaults).
 The full V1 surface contract is whole: `fx, FxPresence, FxView, FxPressable, Fx, FxGroup, FxItem,
 EdgeGlow` + `fx.effect.*` all shipped.
 
+## Architecture reframe — active next build
+
+DOC-036 changes the direction above the shipped baseline. react-native-fx is now building a
+user-authored cross-platform program compiler over native animation primitives, not extending the
+phase-only prototype one rung at a time.
+
+The canonical separation is:
+
+- `EffectStack` — static fx-owned visual topology and stable effect keys;
+- `MotionSpec` — one agnostic target shape;
+- `FxAnimationProgram` — user-authored temporal composition;
+- `FxPresentationPlan` — versioned normalized cross-domain plan;
+- Swift/Kotlin executable islands — platform-native springs, timed animators, keyframes, uniform
+  writers, dependencies, lifecycle, and semantic events.
+
+The build order is Phase P in [`blueprint.md`](./blueprint.md): DEF-029 program IR/builder,
+DEF-030 native compiler/coordinator core, DEF-031 peer content backends and shared spring lifecycle,
+DEF-032 keyed effect targets, and DEF-033 public binding/migration plus mixed-domain device proof.
+These rows are active architecture work, not trigger-gated backlog.
+
+## Prototype evidence — headless-built
+
+This row is intentionally outside the shipped matrix until its human device gate passes:
+
+- **Content phase sequence (DEF-022).** `FxView` phase mode is implemented on iOS and
+  Android over private `FxPhaseView` / `FxPhaseCoordinator` hosts. A changed numeric trigger
+  snapshots ordered named `MotionSpec` targets; native spring completions advance the chain,
+  optional repeat loops natively, and JS receives phase-boundary events only. Package tests,
+  platform compiles, and example builds are green; iOS simulator plus physical-Android behavior,
+  touch, lifecycle suspension/resume, repeat, interruption, and reduced motion remain unverified.
+  The implementation now serves as prototype evidence for generation guards, native completion
+  chaining, retargeting, and parking. `FxPhaseSequence` is not the final public program grammar,
+  and its device gate no longer decides the architecture.
+
 ## Peer-gap status (rule #6 — iOS and Android are peers)
 
 Shipped features that were single-platform or remain intentionally single-platform. Closed rows are
@@ -70,7 +104,6 @@ unprompted). From [`progress.md`](./progress.md) deferred table:
 - **DEF-018** `sheet`/`modal` presence presets — trigger: presence-under-navigation settled.
 - **DEF-019** SDF feather/threshold tuning — trigger: first shaped shader ships.
 - **DEF-021** the `Fx*` `SharedObject` layer + detached `FxEffectRenderer` — trigger: first detached imperative handle / per-child control.
-- **DEF-022** `clock` driver node — trigger: a real `clock`-driven consumer.
 - **DEF-023** `cadence`-keyed app-state / off-window pause coordinator — trigger: a consumer keyed on `cadence`.
 - **DEF-024** `getUniform()` read-back — trigger: a feature needs a uniform read.
 
@@ -88,16 +121,17 @@ Decided NO in their owning source docs — not deferrals, design choices:
 
 ## How to extend
 
-When an app actually needs a deferred capability, follow the normal path: recommendation-pass
+For Phase P, follow the tasks in build order; it is already authorized by the maintainer's native
+primitive/program direction. When an app needs any other deferred capability, follow the normal
+path: recommendation-pass
 (if it has a fork) → spec `tasks/<id>/README.md` → executor → device gate → review → docs-closed
-→ merge. There is no open cross-platform peer gap in the current baseline; prioritize product pull
-over parity-for-parity work.
+→ merge. iOS and Android remain peer implementations of the same program contract, with different
+private primitive graphs.
 
 For any deferred row or `wip/` exploration with a real fork, start with a recommendation-pass before
 spec. Do not turn exploratory prose into a task until the public surface, ownership boundary, and
 platform degradation story are settled.
 
-The current `wip/` resolution order lives in [`../wip/README.md`](../wip/README.md). Do not clear
-the trigger-gated DEF backlog first. Promote WIP only when the row's own prerequisite is true:
-source-back the native animation grammar, pick a real anchored reveal, pick a real water-ripple
-consumer, or deliberately choose the reserved-size `FxFlow` fork.
+The current `wip/` resolution order lives in [`../wip/README.md`](../wip/README.md). The native
+animation extraction is derivation history after DOC-036; use `06`/`43`/`58`/`37` and Phase P as
+the authorities. Other WIP remains trigger-gated.
