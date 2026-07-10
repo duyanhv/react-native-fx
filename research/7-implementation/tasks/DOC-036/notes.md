@@ -25,6 +25,6 @@
   whitespace/error audit; remaining phase/effect timing references are explicitly prototype or
   historical records.
 
-External review agrees with the architecture after the recorded corrections. DOC-036 is isolated
-in a docs-only commit from the existing implementation changes. Next: merge that commit into the
-integration branch, then start DEF-029 from its task kit.
+External review agrees with the architecture after the recorded corrections. DOC-036 is merged on
+`integration/0.1.x` as a docs-only change, separate from the existing implementation worktree.
+Next: finish the in-flight DEF-028 device gate, then start DEF-029 from its task kit.

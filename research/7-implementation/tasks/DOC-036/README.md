@@ -1,6 +1,6 @@
 # DOC-036 — Native presentation-program architecture
 
-Type: ratify + doc-cleanup. State: ready-to-merge. Device: no.
+Type: ratify + doc-cleanup. State: merged. Device: no.
 Closes: SPINE-014, SURF-012, MOT-011.
 
 ## Goal
@@ -51,7 +51,7 @@ the canonical research and implementation plane so the next code task starts fro
 - [x] docs-closed
 - [x] reviewed — consistency/authority sweep, ledger/task uniqueness check, and `git diff --check`
 - [x] external architecture verdict integrated — agree with corrections
-- [ ] merged
+- [x] merged — integration/0.1.x
 
 ## Proof
 
