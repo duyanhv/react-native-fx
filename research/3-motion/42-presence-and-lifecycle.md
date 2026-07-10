@@ -176,12 +176,10 @@ honored by the driver (`34`).
 4. **Presets are overlay-scoped** — no flow-layout; `menu`/`tooltip` (anchor) are v2.
 5. **The envelope is enter → hold → exit**, keyed by `visible`; exit→unmount is the `35`
    handshake. **`exit` is the idiomatic platform dismiss, not a blind reverse of enter.**
-6. **Presence is a `target`-driver orchestration; extended states are `clock` timelines,
-   V2 (DOC-009, 2026-06-10).** The envelope dispatches `visible` to the `target` driver
-   (`02` decision 14) — discrete state in, platform-native spring out. Named states beyond
-   binary `visible` — multi-step intro → hold → outro, one-shot bursts — are `clock`-driver
-   timelines (native keyframe/phase sequences), arriving with the `clock` driver in V2,
-   never as more presence surface.
+6. **Presence is target/lifecycle sugar over the presentation runtime.** The default envelope
+   dispatches `visible` to platform-native target leaves. A custom finite enter/exit program may
+   compile through the general runtime (`43`/`58`), while `FxPresence` keeps sole ownership of
+   retention and unmount. Multi-step behavior never grows as more presence-specific phases.
 7. **V1 ships `transient` only; `sheet`/`modal` defer to `DEF-018` (DOC-018, 2026-06-11; re-homed from MOT-001 at its closure, U7-003).**
    This revises DOC-005's ratified presence set (`transient · sheet · modal` → `transient`).
    `sheet`/`modal` name *screen-scale* presentations that collide with the scope ceiling

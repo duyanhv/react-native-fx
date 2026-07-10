@@ -27,7 +27,7 @@ chain and lifecycle rules live in [`subtask-protocol.md`](./subtask-protocol.md)
 ## Where the project is
 
 Read [`progress.md`](./progress.md) for the authoritative state — the snapshot below rots. As of
-2026-06-28:
+2026-07-10:
 
 - **The native runtime + boundary (Units 1–9) are built, device-proven, and merged** on
   `integration/0.1.x` — effects, materials, shaders, motion, presence, interaction, drag/tilt, the
@@ -40,17 +40,20 @@ Read [`progress.md`](./progress.md) for the authoritative state — the snapshot
   [`v2-capability-baseline.md`](./v2-capability-baseline.md)** — what's shipped, what's iOS-only /
   Android-only, what's trigger-gated (build on demand), and what's deliberately rejected. Read it to
   see the V2 surface area without re-deriving it from the table.
+- **The active direction is native presentation-program compilation (DOC-036 / Phase P).** The
+  library no longer treats `FxView phase` as the extensibility model. `fx.animation.*` builds one
+  immutable cross-domain program; native Swift/Kotlin compilers bind it to the managed content
+  wrapper and keyed fx-owned effects, then execute platform-native islands. Start with DEF-029,
+  then DEF-030, DEF-031, DEF-032, and DEF-033 in dependency order.
+- **DEF-022 is prototype evidence, not the public blueprint.** Preserve its completion-chain,
+  generation, retarget, lifecycle, and reduced-motion findings. Do not add more fields to
+  `FxPhaseSequence`; normalize it into the general program during migration.
 - **Publishing is PARKED** — the `react-native-fxkit` rename + docs/install alignment + npm packaging
   + `skills/` polish (DEF-016) stay out of scope until publishing is explicitly reintroduced. Do not
-  start DEF-016. There is no active feature queued: Android `symbol` and the fx-owned Android
-  `source`/scroll tier are closed. The next useful work is product-value-driven feature work from the
-  trigger-gated backlog or a promoted `wip/` exploration, not a release push.
-- **The WIP cleanup session is wrapped** — DOC-032 promotes the Lane 1 architecture slice, and
-  DOC-033 records the resolution plan for the remaining current WIP explorations. Start from
-  [`research/wip/README.md`](../wip/README.md) when you choose a WIP path. The current order is:
-  native animation grammar first, anchored reveal when triggered, interactive content-distort when a
-  water-ripple consumer exists, and native slot layout transitions only after a reserved-size
-  `FxFlow` fork is deliberately picked.
+  start DEF-016. Android `symbol` and the fx-owned Android `source`/scroll tier are closed.
+- **The native-animation WIP is historical.** DOC-036 supersedes DOC-034's principle-only rollout
+  sequence with canonical program docs: `0-spine/06`, `3-motion/43`, `1-surface/58`, and
+  `4-runtime/37`. Other WIP explorations keep their own triggers.
 
 Each active task keeps a `tasks/<id>/notes.md` with what changed, any unverified claims, and a
 one-line "Next:". Start there to see what the last session did.

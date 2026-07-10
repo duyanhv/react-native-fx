@@ -12,11 +12,12 @@ manifest, fully expanded: the concrete primitives, API levels, render loops, rec
 config, and animation mechanisms that realize every capability on that OS.
 
 These two docs use a **different shape** from the rest of the vault: **§ Platform
-fundamentals** (substrate, hosting, clock, render, touch, lifecycle, version gates) then
-**§ Per-capability realization** (one section per IR node, expanding the manifest).
+fundamentals** (substrate, hosting, clock, render, touch, lifecycle, version gates),
+**§ Per-capability realization** (one section per manifest node), then **§ Presentation-program
+backend** (compiler islands and cross-domain execution).
 
 Out of scope: capability semantics (→ `2-effects` / `3-motion`); the cross-platform
-runtime contracts (→ `4-runtime`); the lowering schema (→ `0-spine/02`). This folder
+runtime contracts (→ `4-runtime`); the lowering schemas (→ `0-spine/02`/`06`). This folder
 *renders* those; it does not redefine them.
 
 ## Invariants that bite here
@@ -38,16 +39,17 @@ runtime contracts (→ `4-runtime`); the lowering schema (→ `0-spine/02`). Thi
 
 ## Feeds
 
-- **Consumes ←** `0-spine/02` (the columns to render), `2-effects` / `3-motion` (the
+- **Consumes ←** `0-spine/02` (capability columns), `0-spine/06` (plan compiler boundary),
+  `2-effects` / `3-motion` (the
   semantics to realize), `4-runtime` (the contracts to expand per platform).
 - **Feeds →** the native implementation in `packages/{ios,android}`.
 
 ## Open research targets
 
-- Expand the **new motion mechanics** per platform: Core Animation / `UIView` +
-  `CASpringAnimation` (iOS) and `ViewPropertyAnimator` / `androidx.dynamicanimation`
-  (Android) for wrapped-content motion; SwiftUI / Jetpack Compose for effect motion
-  (per `4-runtime/34`).
+- Expand the **presentation-program backend** per platform: iOS execution islands over property
+  animators/Core Animation/Metal/hosted SwiftUI; Android islands over DynamicAnimation,
+  Animator/PVH/ValueAnimator, current plain-View effect renderers, and hosted Compose only where
+  fx owns the tree (`37`).
 - Keep each per-capability section in lockstep with `0-spine/02`'s single `motion` node
   (the content + effect rungs are now rendered in both `structure.*`).
 - **Device verification** — every mechanic here stays `open`-until-`verified`; effects

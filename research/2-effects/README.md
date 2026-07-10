@@ -36,12 +36,13 @@ Beyond the base template, every effect doc answers **how it behaves in the surfa
 five sections: **Surface consumption** (mounted by `<Fx>` / `FxView effect` / `FxGroup`;
 which `effect=` ids it feeds; what's *not* allowed) · **Composition & stacking** (kind,
 valid `composition` modes, what it stacks with) · **Runtime behavior** (static /
-native-clock / state-eased / interactive-native-input) · **Degradation** (the semantic
+native-clock / program-targeted / interactive-native-input) · **Degradation** (the semantic
 fallback ladder) · **Events** (what JS may observe — semantic only, no per-frame stream).
 
-**Events — the shared rule.** Render-targets may expose `onLoad`/`onError`/`onTransitionEnd`
-depending on native resource lifecycle (a `shader` compiles → `onLoad`/`onError`; a uniform
-transition completes → `onTransitionEnd`); `interaction:'fx'` adds `onPress*`. **Modifiers
+**Events — the shared rule.** Render-targets may expose `onLoad`/`onError` depending on native
+resource lifecycle; `interaction:'fx'` adds `onPress*`. A bound animation reports root lifecycle
+and explicit markers through the surface's `onAnimationEvent`; effect-leaf completions stay
+native. **Modifiers
 (`filter`) expose no direct events.** `interaction:'self'` effects (material/symbol) don't
 surface press — the system view owns it.
 

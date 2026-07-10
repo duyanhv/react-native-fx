@@ -443,6 +443,9 @@ The driver node (`02`) lowers two ways, by **target**:
   `LOW_BOUNCY`=0.75 · `NO_BOUNCY`=1.0), per `41` decision 11. **Reduce-motion gate:**
   duration animators auto-respect `ANIMATOR_DURATION_SCALE`, but springs/physics do
   **not** — gate them manually via `ValueAnimator.areAnimatorsEnabled()` (`34`).
+  `areAnimatorsEnabled()` is available from API 26; below that floor the driver reads the
+  `ANIMATOR_DURATION_SCALE` / `TRANSITION_ANIMATION_SCALE` values through the existing
+  `Settings.Global` fallback.
   Presence (`42`/`54`) composes this rung via `FxPresenceCoordinator`; the unmount handshake
   is `35`.
   **Explicit layout required.** The container is a `FrameLayout` holding the RN child tree; it
@@ -455,15 +458,69 @@ The driver node (`02`) lowers two ways, by **target**:
   Android shader renderer is implemented, the visibility rule controls the effect surface
   view. The composition concern (SPINE-004, background/overlay/surface) intersects the
   U3 V2 interactive surface and is not yet decided.
-- **effect target** — Compose `animate*AsState` / `updateTransition` / `keyframes` /
-  `spring` (`requires {os:21, hosted}`); spring defaults to Compose's standard `spring()`,
-  upgrading to **M3 Expressive** `MotionScheme` springs where present (`material3` ≥ 1.4.0 —
-  § `shape-morph`; progressive enhancement). The native side of the eased-`transition`
-  channel (`40`). In the grammar sequence (`41` decision 15) `updateTransition` realizes the
-  `state` rung and Compose `keyframes` / `android.animation` `AnimatorSet` +
-  `PropertyValuesHolder.ofKeyframe` realize the `clock.phase`/`clock.keyframes` rungs — these are
-  source-backed but **additive future rungs**, built when a consumer pulls them; no public API is
-  frozen here.
+- **effect target** — the backend follows the owning effect surface. Current plain-`View` hosted
+  renderers use `ObjectAnimator`/`ValueAnimator` or direct native uniform writers. Compose
+  `animate*AsState` / `updateTransition` / `keyframes` / `spring` remain eligible only when a
+  future Compose host owns that effect tree. Do not treat Compose as the current default.
+- **content phase prototype** — `FxView` phase mode mounts RN content in a dedicated
+  `FxPhaseView` `FrameLayout`, copying `FxStateView`'s full Fabric child-routing and explicit
+  measure/layout contract. `FxPhaseCoordinator` snapshots named `FxAnimationVector` targets and
+  advances the existing `FxAnimationDriver` only from successful native completions. A trigger
+  interruption calls `SpringAnimation.animateToFinalPosition` directly so live value and velocity
+  carry; a successful completion records one semantic boundary and posts the successor to the UI
+  queue behind a run-generation/index guard, outside the shared end-listener mutation. Native
+  last → first retargeting owns repeat. Pause cancels listeners/springs at their current View
+  properties, retains the target without an event, and retargets it on resume; window-focus loss
+  invokes the same path while the view remains attached. Reduced motion bypasses the chain:
+  one-shot seats its final phase, repeat seats its first; an all-equal repeat also parks at the
+  first phase. Requires API 21 and `expo-view`; Compose never hosts RN content for this rung.
+  Treat `FxPhaseSequence` as compatibility input, not the public program grammar (`43`).
+
+### Presentation-program backend
+
+`FxProgramCompiler` lowers one bound `FxPresentationPlan` into Android animator islands and native
+dependencies over the fx-owned `FrameLayout` and effect targets.
+
+| Program shape | Preferred Android realization |
+|---|---|
+| One content target with spring intent | `SpringAnimation`; retarget with `animateToFinalPosition()` |
+| Timed multi-property target | `ObjectAnimator` with `PropertyValuesHolder` |
+| Timed keyframe track | `PropertyValuesHolder.ofKeyframe` or `ValueAnimator` for a uniform writer |
+| Pure timed sequence/parallel subtree | `AnimatorSet` optimization |
+| Mixed spring/timed sequence or repeat | `FxProgramCoordinator` dependency graph over the islands |
+| Plain-view AGSL/effect uniform | `ValueAnimator` or one native frame callback writing the uniform |
+| Compose-owned effect leaf | Compose animation APIs only inside that owned Compose tree |
+
+`AnimatorSet` is never the top-level abstraction because `DynamicAnimation` does not implement
+`Animator`. The coordinator treats each island through one private start/cancel/completion
+contract. A pure timed subtree may collapse to `AnimatorSet`; a mixed graph keeps explicit native
+barriers. Springs complete when they settle, not after an invented duration.
+
+For reverse/repeat on API 24–25, compile a reversed timed subtree structurally. Do not depend on
+`AnimatorSet.reverse()`, whose useful platform floor is newer and whose constraints do not cover
+the whole supported graph. Reject an infinite subtree that has no stable parking state under
+reduced motion.
+
+**Lifecycle constraint:** `SpringAnimation` has no true pause and continues to own a Choreographer
+callback until it settles or is cancelled. On detach or background, cancel the spring after
+capturing its current value and velocity. `DynamicAnimation` has no velocity getter, so every
+spring island registers `DynamicAnimation.OnAnimationUpdateListener` and stores the latest
+`value`/`velocity` pair from `onAnimationUpdate`. Suspension invalidates the generation before it
+detaches or guards listeners and calls `cancel()`, then retains that sample, target, and node.
+Resume restarts with `setStartValue`, `setStartVelocity`, and `animateToFinalPosition`. Timed
+`Animator` islands may use pause/resume on API 19+. Generation invalidation precedes every
+cancellation.
+
+This rule exposes a gap in the shipped shared `FxAnimationDriver`: its Android pause/resume methods
+are no-ops for state/reveal users, while the phase prototype cancels explicitly. The peer content
+backend task corrects the shared driver for state and reveal before the program runtime reuses it as
+a general island; a program-only wrapper is insufficient.
+
+The coordinator checks `ValueAnimator.areAnimatorsEnabled()` and the relevant global animation
+scales when a run starts and when the app resumes. `areAnimatorsEnabled()` is API 26+, so supported
+older versions use the existing `Settings.Global` scale reads. A finite program resolves to its
+final stable target; an infinite program parks at its initial stable state. No zero-duration repeat
+spins.
 
 ### `reveal` (anchored reveal — `FxReveal`, DEF-027)
 
@@ -685,3 +742,9 @@ device-bound:
 - `30-interaction-and-gestures.md` — the `onTouchEvent`/`ACTION_CANCEL` mechanics.
 - Android docs — AGSL/RuntimeShader, RenderEffect, Material 3 Expressive motion (this
   doc's § version gates is the index).
+- Android `SpringAnimation`, `ObjectAnimator`, `PropertyValuesHolder`, `ValueAnimator`, and
+  `AnimatorSet` documentation — the presentation-program island matrix and lifecycle behavior.
+- Android [`DynamicAnimation.OnAnimationUpdateListener`](https://developer.android.com/reference/androidx/dynamicanimation/animation/DynamicAnimation.OnAnimationUpdateListener)
+  — the public per-frame value/velocity capture point — and
+  [`ValueAnimator.areAnimatorsEnabled()`](https://developer.android.com/reference/android/animation/ValueAnimator#areAnimatorsEnabled())
+  — added in API 26.

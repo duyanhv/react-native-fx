@@ -42,8 +42,8 @@ frames. That single fact removes the usual reason to reach for JSI.
   native animation driver, hit-testing during transform, platform-native motion
   defaults. **Not a core dependency.** Retained only as *inspiration*: its named runtimes
   are **stable logical owners** — fx's animation owners (`FxAnimationDriver`,
-  `FxPresenceCoordinator`, `FxLayoutObserver`, `FxEffectRenderer`) should likewise be
-  stable, named, logical owners.
+  `FxPresenceCoordinator`, `FxProgramCompiler`, `FxProgramCoordinator`, `FxTargetRegistry`,
+  `FxLayoutObserver`, and effect renderers) should likewise be stable, named, logical owners.
 
 - **Nitro — concept applies strongly to the runtime *shape*, defer the *dependency*.**
   fx's native objects are almost HybridObject-shaped already: long-lived natives with

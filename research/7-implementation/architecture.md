@@ -1,6 +1,8 @@
 # System Architecture
 
-*Scope: target folder structure, the overall orchestrator (`FxNativeView`), the runtime object model, two execution paths, and platform-specific realization. Read `blueprint.md` first — that is the build-ordered sequence; this is how the pieces connect.*
+*Scope: target folder structure, the Expo view boundary, leaf effect/content flows, the native
+presentation-program compiler, and platform-specific realization. Read `blueprint.md` first — that
+is the build-ordered sequence; this is how the pieces connect.*
 
 > **Breadcrumb conventions:** `[ref: <repo>/<path>:<line>]` = battle-tested precedent in a cloned reference repo at `../references/`. `[research: <doc-id> §<section>]` = research doc owned by fx. `[finding]` = conclusion derived from cross-referencing research + reference code.
 
@@ -54,6 +56,12 @@ packages/
 │   │   ├── index.ts                [shipped] barrel
 │   │   └── types.ts                [shipped] MotionSpec / Travel [research: 41]
 │   │
+│   ├── animation/                ← PRESENTATION PROGRAM (Phase P)
+│   │   ├── builders.ts             [Phase-P] fx.animation.* immutable builders [research: 43/58]
+│   │   ├── normalize.ts            [Phase-P] builder value → versioned FxPresentationPlan [research: 06]
+│   │   ├── types.ts                [Phase-P] program/plan/event types
+│   │   └── index.ts                [Phase-P] barrel
+│   │
 │   ├── source/                   ← SCROLL-LINKED DRIVER (DEF-014)
 │   │   ├── builders.ts             [shipped] fx.source.scroll [research: 50 §Decision 9]
 │   │   ├── index.ts                [shipped] barrel
@@ -67,8 +75,10 @@ packages/
 │   │
 │   ├── runtime/                  ← JS BINDINGS (thin glue) — one per registered native view
 │   │   ├── FxHostedView.tsx        [shipped] default requireNativeView wrapper (+ .web stub)
-│   │   ├── FxSurfaceView.tsx       [shipped] expo-view wrapper — presence/state/press route here (+ .web)
+│   │   ├── FxSurfaceView.tsx       [shipped] expo-view wrapper — presence + interactive effects (+ .web)
 │   │   ├── FxSurfaceView.types.ts  [shipped] the controlled ref surface: setUniform/setHighlight (DEF-020)
+│   │   ├── FxStateView.tsx         [shipped] private FxView state-mode binding (U12)
+│   │   ├── FxPhaseView.tsx         [headless-built] private FxView clock.phase binding (DEF-022)
 │   │   ├── FxGroupView.tsx          [shipped] morph compound wrapper (+ .web stub)
 │   │   └── FxScrollView.tsx         [shipped] source binding (+ .android / .web fallbacks, DEF-014)
 │   │
@@ -85,6 +95,10 @@ packages/
 │   ├── FxLayoutObserver.swift      post-layout frame reads [research: 33]
 │   ├── FxAnimationDriver.swift     native spring animator [research: 34]
 │   ├── FxPresenceCoordinator.swift presence FSM [research: 35]
+│   ├── FxStateView.swift / FxStateViewCoordinator.swift        FxView state mode
+│   ├── FxPhaseView.swift / FxPhaseCoordinator.swift            FxView clock.phase mode (DEF-022)
+│   ├── FxProgramCompiler.swift / FxProgramCoordinator.swift     [Phase-P] native plan execution
+│   ├── FxTargetRegistry.swift / FxExecutionIsland.swift         [Phase-P] owned target binding/island seam
 │   ├── FxPressHandler.swift        press handler (6-state FSM) [finding: gesture-handler borrow]
 │   ├── FxScrollView.swift          source driver — persistent UIHostingController (DEF-014)
 │   ├── FxShaderRegistry.swift      runtime BYO .metal compile (DEF-008)
@@ -102,6 +116,10 @@ packages/
 │   ├── FxLayoutObserver.kt         post-layout frame reads
 │   ├── FxAnimationDriver.kt        native spring animator
 │   ├── FxPresenceCoordinator.kt    presence FSM
+│   ├── FxStateView.kt / FxStateViewCoordinator.kt              FxView state mode
+│   ├── FxPhaseView.kt / FxPhaseCoordinator.kt                  FxView clock.phase mode (DEF-022)
+│   ├── FxProgramCompiler.kt / FxProgramCoordinator.kt           [Phase-P] native plan execution
+│   ├── FxTargetRegistry.kt / FxExecutionIsland.kt               [Phase-P] owned target binding/island seam
 │   ├── FxPressHandler.kt           press handler (6-state FSM) [finding: gesture-handler borrow]
 │   ├── FxShaderRegistry.kt         runtime BYO .agsl compile (DEF-008)
 │   ├── (FxMaterialView / FxShaderView / FxSurfaceShaderView / FxContentDistortion … per-effect renderers)
@@ -127,9 +145,12 @@ packages/
 |------------|-----------|---------|---------|
 | **`FxHostedView`** | `hosted` | Decorative effects (SwiftUI/Compose host) | `FxNativeView` |
 | **`FxSurfaceView`** | `expo-view` | Interactive shaders + content motion wrapper | `FxNativeView` |
+| **`FxStateView`** | `expo-view` | Private `FxView` mounted-state host | `FxNativeView` |
+| **`FxPhaseView`** | `expo-view` | Prototype compatibility host for content-only sequences | `FxNativeView` |
+| **program-capable surface** | `expo-view` or owned effect host | Binds one plan through internal compiler/coordinator objects; not a separate public component | existing concrete view |
 | **`FxGroupView`** | `hosted` | Morph compound (glass) | `FxNativeView` |
 
-All three share the `FxNativeView` base: two-phase props, lifecycle, and the `AsyncFunction` surface. Each concrete view declares its **own** `EventDispatcher` properties — Expo's event binding reflects only the concrete type, never the base. The adapter (JS side) dispatches to the correct concrete class based on `select()` output.
+All concrete views share the `FxNativeView` base: two-phase props, lifecycle, and the `AsyncFunction` surface. Each concrete view declares its **own** `EventDispatcher` properties — Expo's event binding reflects only the concrete type, never the base. The adapter (JS side) dispatches to the correct concrete class based on `select()` output or the owning public component mode.
 
 > **[finding] `ExpoView` is a typealias for `ExpoFabricView`**
 > `ExpoFabricView` extends `RCTViewComponentView` (Fabric's native view base).
@@ -144,12 +165,15 @@ JS Component           →  requireNativeView           →  Concrete View
 <Fx effect="...">     →  'ReactNativeFx'                                  →  FxHostedView (decorative)
 <Fx interactionMode>  →  'ReactNativeFx', 'FxSurfaceView' →  FxSurfaceView (interactive)
 <FxPresence>          →  'ReactNativeFx', 'FxSurfaceView' →  FxSurfaceView (content motion)
-<FxView>              →  'ReactNativeFx', 'FxSurfaceView' →  FxSurfaceView (content motion)
+<FxView state>        →  'ReactNativeFx', 'FxStateView'   →  FxStateView (mounted-state motion)
+<FxView phase>        →  'ReactNativeFx', 'FxPhaseView'   →  FxPhaseView (prototype compatibility)
+<FxView animation>    →  program-capable private binding  →  owned content wrapper + keyed effects
+<Fx animation>        →  program-capable effect binding   →  keyed fx-owned effects
 <FxPressable>         →  'ReactNativeFx', 'FxSurfaceView' →  FxSurfaceView (press)
 <FxGroup>             →  'ReactNativeFx', 'FxGroupView'   →  FxGroupView (morph compound)
 ```
 
-### The Two Execution Paths (mounted inside concrete views)
+### The three execution flows
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -177,6 +201,22 @@ JS Component           →  requireNativeView           →  Concrete View
 │  └────────────────────┘  └────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
 ```
+
+The diagram above shows the two shipped leaf flows. Phase P adds a coordinating flow inside the
+same concrete views:
+
+```text
+FxPresentationPlan prop snapshot
+  → FxProgramCompiler ↔ FxTargetRegistry + CapabilityManifest
+  → FxProgramCoordinator
+      ├─ content islands → FxAnimationDriver / timed UIKit or Android View animator
+      ├─ effect islands  → typed renderer target writers
+      └─ logical-time island when exact mixed synchronization requires it
+  → root lifecycle + explicit marker events
+```
+
+This is not a third substrate or a new JavaScript/native boundary. It is native orchestration over
+the two ownership domains already mounted by the surface.
 
 ### 2.1 Props Mechanism: Diff-Gated Setters, Stashed Pending, Batch Apply
 
@@ -244,6 +284,9 @@ const FxGroupView   = requireNativeView('ReactNativeFx', 'FxGroupView');    // m
 **Events → JS** (discrete only, never per-frame):
 - `onTransitionEnd({ owner, phase?, finished, interrupted })` — presence/view/effect completion; `owner` discriminates which surface fired [research: 40 §Event payloads]
 - `onStateChange({ from, to })` — FxView state transitions [research: 40 §Event payloads]
+- `onAnimationEvent({ type, trigger, marker?, finished, interrupted })` — program root lifecycle
+  plus explicitly authored markers [research: 40 §Event payloads]
+- `onPhaseChange(...)` — prototype compatibility only; migrates to `onAnimationEvent`
 - `onPressIn/onPressOut/onPress` — interaction events (active mode); interactive shader/effect surfaces only — `material` is `interaction:'self'` and surfaces no `onPress*` (the system view owns its press) [research: 30, 21]
 - `onLoad/onError` — BYO shader compilation result [research: 22]
 
@@ -331,7 +374,7 @@ Data flow: props → native; uniforms written per frame by native; zero JS in fr
 
 ---
 
-## 5. Path 2: Content Motion (Presence / State Transitions)
+## 5. Path 2: Content motion and program-bound presentation
 
 ```
 JSX: <FxPresence visible={open} preset="transient">
@@ -339,13 +382,17 @@ JSX: <FxPresence visible={open} preset="transient">
          {children}
        </FxView>
      </FxPresence>
+
+     <FxView animation={{ trigger: run, program }} onAnimationEvent={recordBoundary}>
+       {children}
+     </FxView>
        │
        ▼
-src/runtime/FxSurfaceView.tsx
-  → requireNativeView('ReactNativeFx', 'FxSurfaceView')  // content motion wrapper
+src/runtime/FxSurfaceView.tsx / FxStateView.tsx / program-capable private binding
+  → requireNativeView('ReactNativeFx', mode-specific private host)
        │
        ▼
-ios/FxSurfaceView.swift (extends FxNativeView) — content motion wrapper
+ios/FxSurfaceView.swift / FxStateView.swift / program compiler+coordinator (FxPhaseView remains compatibility)
        │
         ├── FxPresenceCoordinator
         │   │ owns: lifecycle FSM [research: 35 §The handshake]
@@ -363,6 +410,12 @@ ios/FxSurfaceView.swift (extends FxNativeView) — content motion wrapper
        │   │ default spring: platform's own (the law) [research: 41]
        │   │ tune: adjusts within platform family (speed/emphasis/distance) — deferred from V1, DOC-019 [research: 41]
        │   └── feeds ──▶ FxLayoutObserver
+       │
+       ├── FxStateViewCoordinator / FxProgramCoordinator
+       │   │ state: retargets one named mounted target
+       │   │ program: compiles sequence/parallel/repeat/keyframe dependencies
+       │   │ trigger: preserves the live presentation value on supersession
+       │   └── emits root lifecycle and explicit markers only
        │
        ├── FxLayoutObserver
        │   │ owns: post-layout frame reads (size, origin, travel distance)
@@ -382,7 +435,9 @@ ios/FxSurfaceView.swift (extends FxNativeView) — content motion wrapper
             │ rule: children ride along (one container, no per-child motion)
             └── mounted: FxAnimationDriver animates this container
 
-Data flow: visible/state → native; native runs envelope; onTransitionEnd → JS.
+Data flow: visible/state/program trigger → native; native runs the envelope or compiled graph;
+semantic transition/state/program events → JS. The existing `FxPhaseCoordinator` is prototype
+evidence that normalizes into the general path during migration.
 [research: 40 §Regime B — low-frequency JS]
 ```
 
@@ -628,7 +683,7 @@ Four mechanics shipped after Unit 9 as deferred-ledger (`DEF-0xx`) work, each on
 
 | Mechanic | Ledger | Native | JS | Source doc | Enables |
 |----------|--------|--------|----|-----------|---------|
-| **`source` driver** — scroll-linked presentation | DEF-014 (iOS render-server rung, 2026-06-14); DEF-026 (Android fx-owned best-effort rung, 2026-06-28) | `ios/FxScrollView.swift` (persistent `UIHostingController`), `ios/FxScrollRootView.swift` (`ScrollView` / `.scrollTransition`); `android/…/FxScrollView.kt` (plain native scroll container, `onScrollChanged` offset → opacity/scale) | `src/source/` (`fx.source.scroll`), `src/surface/FxScroll.tsx` (`Fx` namespace + `FxScroll`), `src/runtime/FxScrollView.{tsx,web.tsx}` | `02 §Decision 14`, `40 §Decision 7`, `50 §Decision 9`, `structure.{ios,android}.md §source` | ambient-RN-scroll tier (deferred cross-platform capability); `clock` driver sibling (unbuilt — DOC-025) |
+| **`source` driver** — scroll-linked presentation | DEF-014 (iOS render-server rung, 2026-06-14); DEF-026 (Android fx-owned best-effort rung, 2026-06-28) | `ios/FxScrollView.swift` (persistent `UIHostingController`), `ios/FxScrollRootView.swift` (`ScrollView` / `.scrollTransition`); `android/…/FxScrollView.kt` (plain native scroll container, `onScrollChanged` offset → opacity/scale) | `src/source/` (`fx.source.scroll`), `src/surface/FxScroll.tsx` (`Fx` namespace + `FxScroll`), `src/runtime/FxScrollView.{tsx,web.tsx}` | `02 §Decision 14`, `40 §Decision 7`, `50 §Decision 9`, `structure.{ios,android}.md §source` | ambient-RN-scroll tier (deferred); source remains a native leaf alongside the active presentation-program architecture |
 | **`controlled` mode** — view-ref imperative uniform writes | DEF-020 (2026-06-15) | `ios/FxSurfaceView.swift` + `ios/FxModule.swift` (`setUniform` / `setHighlight` `AsyncFunction`s); `android/…/FxSurfaceView.kt` + `FxSurfaceShaderView.kt` + `FxModule.kt` | `src/runtime/FxSurfaceView.types.ts` (ref surface) | `30 §Decision 7`, `50 §Decision 8`, `structure.{ios,android}` §controlled | DEF-011 (unblocked); the `SharedObject` / discrete `FxEffectRenderer` / HybridObject half is DEF-021 (blocked) |
 | **`dragAxis` / drag-tilt** — native-owned interaction | DEF-011 (2026-06-18) | `ios/FxPressHandler.swift` + `ios/FxSurfaceView.swift`; `android/…/FxPressHandler.kt` + `FxSurfaceView.kt` (drag/tilt scalars in the shared uniform buffer) | `src/runtime/FxSurfaceView.types.ts` (`dragAxis`) | `30 §Resolved` (G3), `structure.{ios,android}` §drag/tilt | DEF-006 optional app-owned Reanimated integration (no longer a blocker) |
 | **Runtime shader registration/compile** — BYO `.metal`/`.agsl` from JS | DEF-008 (2026-06-14) | `ios/FxShaderRegistry.swift` + `FxModule.registerShader` + `FxSurfaceView` (`makeLibrary(source:)`, cache by source string); `android/…/FxShaderRegistry.kt` + `FxModule.registerShader` + `FxSurfaceShaderView`/`FxSurfaceView` (per-view `RuntimeShader`) | `src/effects/registry.ts` (`registerShader`), `src/index.ts` export | `22 §Decision 7` (FX-007), `structure.{ios,android}` §shader | lifts the `22` D6 BYO-placement constraint; DEF-001 single-source compiler stays the rejected V2 alternative |
@@ -658,3 +713,64 @@ task spec.
 | Direction | Canonical home | Architectural decision | What it does not do |
 |-----------|----------------|------------------------|---------------------|
 | **Lane 1 source-driven interactions** | `04 §The Lane 1 boundary invariant`, `05 §Lane 1 native signal grammar`, `40 §Source-driven interaction events`, `50 §Lane 1 interaction surface direction` | Native source → fixed native mapping → fx-owned target is the default path for continuous interaction when the target stays transform/opacity or effect uniforms. The public direction is preset-first; the lowered descriptor is IR, not an authoring graph. | It does not ship `interaction` as a universal prop, does not unblock Lane 2 / worklets, does not write Yoga layout, and does not solve cross-tree identity or reordering. |
+
+---
+
+## 13. Active presentation-program architecture
+
+DOC-036 promotes user-authored native programs from a future driver rung to the next build phase.
+Four representations stay distinct:
+
+| Representation | Owner | Purpose |
+|---|---|---|
+| `EffectStack` | JavaScript surface | Static visual layers and stable effect keys |
+| `FxAnimationProgram` | JavaScript surface | Ergonomic immutable program algebra |
+| `FxPresentationPlan` | shared boundary schema | Versioned normalized targets, nodes, paths, and requirements |
+| native executable plan | Swift/Kotlin runtime | Platform islands, dependencies, bindings, generations, and live state |
+
+The JavaScript builder performs structural validation and normalization. One plan snapshot crosses
+as a typed Expo Modules prop. Native binds it atomically to the one managed content wrapper and
+keyed fx-owned effect channels, then selects platform primitives from the manifest.
+
+```text
+Surface props
+  ├─ EffectStack ────────────────→ mount/register fx-owned effect targets
+  └─ FxAnimationProgram
+        → normalize/version
+        → FxPresentationPlan
+        → Expo Record prop batch
+        → FxProgramCompiler ↔ FxTargetRegistry + CapabilityManifest
+        → FxProgramCoordinator
+            ├─ iOS: property animator / Core Animation / spring / effect-frame islands
+            └─ Android: object/value animator / SpringAnimation / timed AnimatorSet islands
+        → root lifecycle and explicit marker events
+```
+
+### Ownership and synchronization
+
+- The surface owns target registration. The program cannot discover arbitrary descendants.
+- The compiler rejects missing targets, unsupported channels, malformed versions, and concurrent
+  same-channel writes before it starts a frame.
+- Springs remain settle-driven. Only pure timed subtrees collapse to native groups.
+- Independent content/effect islands synchronize through semantic barriers. Exact frame alignment
+  promotes the subtree to one native logical-time/effect-frame island.
+- Presets/state/presence may compile through the same native runtime without exposing the general
+  graph at their compact front doors.
+
+### Lifecycle and cancellation
+
+A run owns one monotonically increasing generation. The coordinator increments it before any
+framework cancellation because native callbacks may fire synchronously. Every completion verifies
+generation, node identity, and expected state.
+
+iOS never pauses layer time on the React Native carrier. It pauses a property animator or
+snapshots/removes/rebases only fx-owned animations. Android captures and cancels a
+`SpringAnimation`, then restores value, velocity, and target on resume. Timed Android animators may
+pause normally. These mechanics live only in `structure.{ios,android}.md`.
+
+### Migration
+
+`FxPhaseSequence` normalizes to a simple sequence program during development. Its native proof is
+retained, but phase-specific keyframes, effects, parallel branches, and event types are not added.
+`EffectStack.animate()`/`.defaults()` are inert unpublished records and are removed in the keyed
+effect-target task before the public program binding ships.

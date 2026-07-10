@@ -148,8 +148,8 @@ camera content opacity: 0 -> 1
 
 The current `FxAnimationDriver` only covers opacity, uniform scale, translation, and rotation.
 An anchored reveal can start as a private preset runner that adds non-uniform scale, chrome
-radius, and content fade. Later, promoted `clock.phase` or `clock.keyframes` can reuse the same
-lowered plan shape.
+radius, and content fade. The canonical `FxAnimationProgram` can later reuse the same lowered plan
+shape without adding reveal-specific phases.
 
 ## API direction
 

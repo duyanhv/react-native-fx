@@ -1,18 +1,16 @@
 # Native animation API extraction
-Status: historical — grammar promoted to canon (DOC-034); non-authoritative
+Status: historical — evidence folded into the presentation-program architecture (DOC-036); non-authoritative
 Phase: post-v2 exploration
 Feeds: `0-spine/02-capability-ir-and-lowering.md`, `3-motion/40-motion-reactivity-and-data-flow.md`, `3-motion/41-motion-vocabulary.md`, `4-runtime/34-animation-driver.md`, `5-realization/structure.{ios,android}.md`
 Scope: compare two expansion directions for native animation APIs: expose platform-shaped iOS and Android surfaces first, or combine the shared concepts into an fx vocabulary first. The research extracts both animation concepts and concrete native APIs before deciding what belongs in public JS.
 
-> **Promoted (DOC-034, 2026-06-29).** The durable grammar is now canon: `3-motion/41`
-> decision 15 (the `target → state → clock.phase → clock.keyframes → source` sequence and the
-> hybrid-timing principle), `0-spine/02` decision 17 (the lowering chain + native primitives
-> private to lowering), `4-runtime/34 §The spring-axis divergence`, and the realization tables in
-> `5-realization/structure.{ios,android}.md §motion`. Promotion was **principle-only**: no public
-> API was frozen, no implementation/DEF row spawned. This WIP is retained as derivation history —
-> the source-backed concept/API tables (incl. the §Android API extraction pass) and the
-> `FxTransition`/`FxIosTransition`/`FxAndroidTransition` type sketches stay here, unfrozen, until a
-> real consumer pulls a rung. Cite the canonical docs.
+> **Superseded by DOC-036 (2026-07-10).** DOC-034 promoted a principle-only rollout sequence. The
+> maintainer's user-authored native-chain direction now replaces that incremental model with the
+> canonical presentation-program architecture: `0-spine/06` (plan IR), `3-motion/43` (program
+> semantics), `1-surface/58` (public builder/binding), `4-runtime/37` (native compiler/runtime),
+> and the presentation-program sections in `structure.{ios,android}.md`. Retain this file for its
+> source-backed native API extraction only. Its public type sketches and rollout sequence are not
+> authoritative.
 
 ## Why this matters
 

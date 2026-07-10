@@ -1,129 +1,146 @@
-# Runtime: the object model (the native architecture)
-Status: researched (design) · V1 object model ratified + device-proven (U9, 2026-06-13)
-Phase: v2 design; the V1 realization is ratified below (§V1 realization)
-Feeds: structure.{ios,android}, the build; consumes 04, 05, 30–35, 51
-Owns: the runtime object graph — which native object owns what, and how they collaborate.
+# Runtime: the native object model
+Status: researched · shipped leaf objects device-proven · program objects specified
+Phase: v2 presentation runtime
+Feeds: 37 and structure.{ios,android}; consumes 04, 05, 30–35, 51
+Owns: native ownership, object lifetimes, and collaboration boundaries.
 
 ## Why this matters
 
-`04` and `05` name a set of **stable logical owners** (`FxAnimationDriver`,
-`FxPresenceCoordinator`, `FxLayoutObserver`, `FxEffectRenderer`), and `05`'s "adopt the
-HybridObject *shape* now" decision **rests on them** — but no doc lays out the graph: who
-holds the wrapper handle, who reads layout, who owns the FSM, who emits events, how they
-wire. This doc is that graph. It is the **research→code bridge**: the native architecture an
-implementer builds, **platform-agnostic** (the per-platform impl is `5-realization`). These
-are long-lived, identity-stable native objects — `Fx`-prefixed, HybridObject-shaped
-regardless of binding, so a later Nitro swap is mechanical, not architectural (`05`).
+The original object graph split fx into an effect path and a content-motion path. A user-authored
+program crosses that split: one sequence can move the managed content wrapper, animate keyed effect
+uniforms, wait for a spring to settle, run timed tracks in parallel, and repeat. A fixed five-object,
+two-path model cannot coordinate that graph without duplicating scheduling and cancellation rules.
 
-## The objects
+The revised model keeps the proven leaf objects and adds a program layer above them. The Expo
+Modules boundary remains thin and asynchronous. JavaScript supplies one immutable plan snapshot;
+native owns binding, execution, frames, lifecycle, and semantic events.
 
-| Object | Owns | Reads | Emits | Doc |
-|---|---|---|---|---|
-| **`FxNativeView`** | the Expo Modules boundary — two-phase props in, events out; hosts the SwiftUI/Compose host, the render surface, **or** the content wrapper | resolved props | (routes events) | `51` |
-| **`FxLayoutObserver`** | post-layout reads of the wrapper (size/origin/travel, insets) — **reads layout, never writes** | the Yoga/Fabric frame | — | `33` |
-| **`FxAnimationDriver`** | the interruptible native animation + the frame loop; two families — **content** (CA / View-anim) and **effect** (SwiftUI / Compose) | targets, measurements | `onTransitionEnd` | `34` |
-| **`FxPresenceCoordinator`** | the presence **lifecycle FSM** + the deferred-unmount handshake | `visible` target | `onTransitionEnd{phase}` | `35` |
-| **`FxEffectRenderer`** | the effect layers (the `EffectStack` mount); the GPU surface for interactive shaders | effect config, pointer (interactive) | `onLoad`/`onError`/`onPress*` | `22`, `30`, `51` |
+## Object families
 
-(The interactive recognizer (`30`) is a native *input source* feeding `FxEffectRenderer`'s
-shader uniforms / `FxAnimationDriver`; the SDF hit-test (`32`) gates it.)
+| Object | Responsibility | Lifetime |
+|---|---|---|
+| `FxNativeView` | Expo Modules view boundary, child hosting, batched props, and event routing | view |
+| `FxLayoutObserver` | Reads the post-layout frame and resolves measured target values; never writes Yoga layout | view |
+| `FxAnimationDriver` | Executes one interruptible content target envelope | view or coordinator |
+| `FxPresenceCoordinator` | Owns the presence lifecycle FSM and deferred-unmount handshake | presence view |
+| `FxEffectRenderer` | Owns fx-drawn layers and their native uniform/state writers | effect surface |
+| `FxTargetRegistry` | Maps plan addresses to the managed content wrapper and keyed fx-owned effect channels | program-capable surface |
+| `FxProgramCompiler` | Validates, normalizes, binds, analyzes conflicts, partitions, and lowers a plan snapshot | compile/run snapshot |
+| `FxProgramCoordinator` | Owns program generation, dependency barriers, cancellation, repetition, markers, and root events | program-capable surface |
+| `FxExecutionIsland` | Adapts one private platform primitive or logical-time writer to the coordinator contract | one compiled run |
 
-## How they collaborate — two paths from the boundary
+These are logical responsibilities, not a requirement that every row becomes a public class or a
+JavaScript-held object. An implementation may keep a leaf renderer inside a view when extraction
+adds no consumer. Native types use the `Fx` prefix.
 
-`FxNativeView` is the boundary **pattern** — realized as one or more **substrate-specific**
-native view classes (`FxHostedView` / `FxSurfaceView`, blueprint Unit 1), not a single
-switch-on-`node` class — and it routes to one of two paths by node kind (`02`):
+## One boundary, three flows
 
-**1 · Effect path** (`<Fx>`, render-targets) — decorative or interactive:
-```
-FxNativeView ──mounts──▶ FxEffectRenderer ──(interactive)──▶ recognizer (30) → shader uniforms
-                              │
-                              └─ effect-target animation ─▶ FxAnimationDriver (effect family)
-```
+### Leaf effect flow
 
-**2 · Content-motion path** (`FxPresence`/`FxView` wrapping RN children):
-```
-FxNativeView (wraps children, owns the wrapper)
-   │ visible / state ▼
-FxPresenceCoordinator (lifecycle FSM, 35) ──drives──▶ FxAnimationDriver (content family, 34)
-                                                          │ needs travel/origin ▼
-                                                       FxLayoutObserver (reads frame, 33)
-   ▲ onTransitionEnd (deferred-unmount handshake) ──────┘
+```text
+FxNativeView → FxEffectRenderer → native effect primitive
+                              ↘ recognizer/source → native uniforms
 ```
 
-## The wiring rules (one-way, per `04`)
+### Preset and lifecycle flow
 
-- **Boundary routes; coordinator orchestrates; driver executes; observer reads; renderer
-  draws.** Events flow back **up** through the boundary only.
-- **Read layout, never write it** (`FxLayoutObserver`) — fx animates transform *above* Yoga.
-- **Native owns frames** (`FxAnimationDriver`) — JS sets discrete targets; no per-frame JS.
-- **JS sees events/snapshots only** (the exposure model, `35`) — never a frame stream.
-- **Identity is stable** across Fabric re-renders — the objects persist with the view (the
-  `05` falsification test; if identity can't be held, that's the trigger to reconsider Nitro).
+```text
+FxNativeView → FxPresenceCoordinator / state coordinator
+                         → FxAnimationDriver → managed content wrapper
+                                            ↘ FxLayoutObserver
+```
 
-## Findings — the HybridObject shape (verified against nitro, `references/`)
+### User-program flow
 
-- **The shape to mirror now** (binding-agnostic): a **named, long-lived object** with
-  state + methods, identity via **`equals()`** (not pointer exposure) and an optional
-  **`dispose()`**, with **prototype-based method dispatch** (the object is otherwise empty).
-  Nitro backs this with `jsi::NativeState` + a cached per-runtime prototype — but fx adopts
-  the *shape* in Swift/Kotlin first; the JSI/C++ binding (and nitrogen codegen) is deferred
-  (`05`).
-- **CRITICAL: Nitro Hybrid Views do NOT host RN children** (`HybridViewProps` is empty by
-  design; a Hybrid View's `view` is a single native `UIView`/`View` with no RN-child
-  container). So even under a future Nitro adoption, Nitro would cover the **runtime
-  objects**, *not* the content-wrapper view — that stays **Expo Modules** (which *can* host
-  RN children). This narrows the `05` fallback: "swap to Nitro" is not a clean drop-in for
-  `FxNativeView`'s content-wrapping role.
+```text
+FxNativeView receives one FxPresentationPlan snapshot
+        ↓
+FxProgramCompiler ↔ FxTargetRegistry + capability manifest
+        ↓
+FxProgramCoordinator
+        ├─ content target island → FxAnimationDriver / timed native animator
+        ├─ effect target island  → FxEffectRenderer uniform writer
+        └─ logical-time island   → exact mixed effect/content writer when required
+        ↑
+root lifecycle + explicit marker events only
+```
+
+Presets and lifecycle surfaces may compile through the program path internally. They keep their
+small public API and specialized lifecycle owner.
+
+## Wiring rules
+
+- The boundary routes; the compiler lowers; the coordinator schedules; islands execute; the
+  observer reads; the renderer draws.
+- `FxTargetRegistry` exposes only targets the surface owns: one managed content wrapper and stable
+  keyed fx effect layers. It never resolves arbitrary React children, selectors, or foreign refs.
+- A plan binds atomically. Any invalid target, channel conflict, unsupported leaf, or malformed
+  graph rejects before a frame starts.
+- A new trigger increments the program generation. Every completion, queued successor, marker,
+  and barrier checks that generation before acting.
+- Native leaf completions remain private. Only root start/complete/interrupt/error and explicit
+  markers route through the boundary.
+- Layout stays under Yoga/Fabric. The runtime resolves measured values after layout and animates
+  transform/opacity or fx-owned effect state above it.
+- Native identity remains stable across Fabric prop commits. No per-frame state returns to
+  JavaScript.
+
+## Lifecycle ownership
+
+The program coordinator is a lifecycle participant (`31`). Off-window or background transitions
+invalidate queued work and suspend or rebase active islands according to their platform mechanic.
+Teardown cancels the generation before releasing islands and target handles.
+
+Do not pause a `CALayer` that carries React Native children by changing `speed`/`timeOffset`.
+Core Animation timing is hierarchical and would also freeze descendant React Native animation.
+Only an fx-owned leaf effect layer may use that technique. Content islands use an interruptible
+property animator or snapshot/remove/rebase fx-owned animations (`37`/`structure.ios.md`).
+
+Android `SpringAnimation` also has no true pause. Detach/background handling cancels it, retains
+value, velocity, and target, then restarts with that state on resume. Timed `Animator` islands may
+use their native pause/resume support (`37`/`structure.android.md`).
+
+## Boundary disposition
+
+The runtime needs no synchronous JavaScript boundary. Expo Modules `Record` props carry the typed,
+versioned plan and target topology. `OnViewDidUpdateProps` applies a coherent snapshot. Expo event
+dispatchers return sparse semantic events.
+
+The program objects are internal native owners. They are not Expo `SharedObject`s until a real
+detached JavaScript-held handle exists. Nitro/JSI remains a deferred fallback only if layout or
+shadow-node research falsifies Expo Modules (`05`).
+
+## Shipped foundation
+
+The following plain native objects already exist and are device-proven:
+
+- `FxAnimationDriver` for transform/opacity target motion;
+- `FxPresenceCoordinator` and state/reveal coordinators for specialized FSMs;
+- `FxLayoutObserver` for post-layout reads;
+- `FxPressHandler` as a native input source;
+- effect rendering inside the substrate-specific native views.
+
+DEF-022 adds `FxPhaseCoordinator` on both platforms. Treat it as a prototype of the program
+coordinator's generation, completion-cursor, posted-successor, interruption, lifecycle, and
+reduced-motion behavior. Generalize it instead of multiplying phase-specific coordinators.
 
 ## Decisions
 
-1. **Five named runtime objects, one responsibility each, stable identity** — the
-   HybridObject *shape* (`05`), `Fx`-prefixed (style guide), binding-agnostic.
-2. **Two paths from the one boundary pattern** — effect (`FxEffectRenderer`) and content-motion
-   (`FxPresenceCoordinator` + `FxAnimationDriver` + `FxLayoutObserver`).
-3. **Each object maps to one contract doc** (`30`–`35`/`51`); the per-platform implementation
-   is `5-realization` — this doc never pins platform mechanics.
-4. **Data flow is one-way** (boundary → coordinator → driver → observer/renderer; events
-   back up), enforcing the `04` ownership boundaries in the object graph.
-
-## V1 realization (U9, ratified 2026-06-13)
-
-The V2 graph above is the design target; the V1 build realizes the load-bearing half and
-defers the rest. **What shipped:** three plain `internal`/`final` native objects —
-`FxAnimationDriver` (U6), `FxPresenceCoordinator` (U7), `FxLayoutObserver` (U5) — plus the
-press recognizer `FxPressHandler` (U8) as a native input source. **They are plain classes,
-not `SharedObject`s and not yet HybridObject-shaped — correctly so: V1 exposes no JS-held
-handle, so no object crosses the JS boundary.** `FxEffectRenderer` is **not** a discrete
-object in V1; effect rendering lives inline in the view classes (`FxShaderView`,
-`FxSurfaceShaderView`, `FxFillView`). The HybridObject *shape* (`equals`/`dispose`/identity)
-and the `Fx*` `SharedObject` layer are V2 groundwork, deferred to **DEF-021** (the
-SharedObject / renderer-object half split out of DEF-020 on 2026-06-15). DEF-020 shipped the
-view-ref `controlled` write path — `setUniform`/`setHighlight` as discrete `AsyncFunction`s on
-the surface ref — **without** a `SharedObject`; the SharedObject layer's trigger is narrower: a
-**detached** JS-held handle (a post-v2 impulse API) or per-child control (the `05`
-Nitro-reconsideration trigger).
-
-## Resolved questions (RT-008, SPINE-009 — 2026-06-13)
-
-- **Driver granularity (RT-008): one object, two families** — `FxAnimationDriver` owns both the
-  content family (U6, shipped) and the effect family (V2); never two objects. Confirmed by the
-  built code.
-- **`FxEffectRenderer` split (RT-008): deferred** — no discrete renderer object in V1; rendering
-  is in the view classes. The decorative-vs-interactive renderer object is V2 (DEF-021).
-- **Scheduling (RT-008): per-view native clocks** — each surface keeps its own
-  `CADisplayLink`/`Choreographer`/hosted renderer clock. `FxPresentationLoopCoordinator` is a
-  pause/throttle authority only: it reads private `cadence` metadata plus native foreground,
-  attachment, viewport, and scroll state, then tells participants to `run`, `throttle`, or
-  `idle`. It never produces frame callbacks and does not create a global shared scheduler.
-- **Object identity across Fabric commits (SPINE-009): device-proven** — `05`'s falsification
-  test passes on device, not just source-audit: native layout read on `FxSurfaceView`
-  (U5-001/RT-013), and identity-stable driver/coordinator/recognizer across re-renders,
-  retargets, presence cycles, and the touch path (U6-001/U6-002, U7-001/U7-002, U8-001). The
-  one remaining Nitro-reconsideration trigger — per-child control — is out of V1.
+1. **The program layer sits above proven leaf objects.** It does not replace the animation driver,
+   renderer, layout observer, or lifecycle owners.
+2. **Target registration is surface-local.** Programs address one managed content wrapper and
+   keyed fx-owned effect channels only.
+3. **Compilation is native and atomic.** JavaScript supplies a versioned plan snapshot; native
+   binds and lowers it before execution.
+4. **Execution is island-based.** Use each platform's strongest primitive locally and coordinate
+   through dependencies. Promote to one logical-time island only for exact mixed synchronization.
+5. **Program objects stay internal native classes.** No JSI, C++, or `SharedObject` is needed for
+   the thin async contract.
+6. **Lifecycle belongs to the coordinator.** Generation invalidation precedes island cancellation
+   and target release.
 
 ## Sources
 
-- `04` (the ownership boundaries these objects enforce), `05` (the stable-logical-owner /
-  HybridObject-shape decision), `30`–`35` (each object's contract), `51` (the boundary).
-- `structure.{ios,android}.md` — the per-platform implementation of each object.
+- `04` and `05` define ownership and the Expo Modules boundary.
+- `31`–`35` define lifecycle, layout, leaf animation, and state ownership.
+- `06`, `37`, and `structure.{ios,android}.md` define plan lowering and private mechanics.

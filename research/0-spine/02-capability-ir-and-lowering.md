@@ -36,6 +36,7 @@ vocabulary. Never name anything `swiftui*` or `compose*` above the manifest.
 | `shader` | render-target | fx | v1 |
 | `filter` | modifier | none | v1 |
 | `motion` | driver | none | v1 |
+| `clock` | driver | none | v2 (content phase prototype; general program backend pending) |
 | `source` | driver | self | v2 (iOS render-server + Android best-effort shipped) |
 | `symbol` | render-target | self | v1 |
 | `shape-morph` | render-target | none | v2 (Android-only) |
@@ -148,6 +149,10 @@ export interface CapabilityManifest {
   nodes: Record<string, CapabilityNode>;
 }
 ```
+
+`Clock` above names a concrete backend time source. The next schema revision renames it
+`FrameClock` because `clock` also names a driver capability; `06` owns the distinction between a
+frame source, a driver capability, and the presentation-plan graph.
 
 ## The selection rule (the fallback ladder)
 
@@ -337,8 +342,8 @@ motion: {
         note: 'animates the fx-owned wrapper carrying RN content (33); render-server-first springs, SwiftUI.Spring integrator on retarget (structure.ios); transform-only ⇒ touch-safe (rule #4)' },
       { via: 'native', primitive: 'SwiftUI .animation', applyVia: '.animation', clock: 'none',
         target: 'effect', phase: 'v1',
-        requires: { os: 16, substrate: 'hosted' },
-        note: "fx's own drawn layer; SwiftUI spring" },
+        requires: { os: 16, substrate: 'hosted' }, status: 'planned',
+        note: "eligible for an fx-owned hosted layer; target registry/executor pending" },
     ],
     android: [
       { via: 'native', primitive: 'SpringAnimation', applyVia: 'View (dynamicanimation)', clock: 'none',
@@ -347,27 +352,68 @@ motion: {
         note: 'ViewPropertyAnimator / androidx.dynamicanimation; touch-safe' },
       { via: 'native', primitive: 'animate*AsState', applyVia: 'Compose', clock: 'infinite-transition',
         target: 'effect', phase: 'v1',
-        requires: { os: 21, substrate: 'hosted' },
-        note: "fx's own drawn layer; Jetpack Compose, M3 Expressive springs where present" },
+        requires: { os: 21, substrate: 'hosted' }, status: 'planned',
+        note: "eligible only for a Compose-owned effect tree; current plain-View target executor pending" },
     ],
   },
 },
 ```
 
-**`presence` and the chain's `.animate()` are orchestrations over `motion`, not new
-primitives.** `FxPresence` (`1-surface/54`) adds the enter/hold/exit lifecycle and the
-`preset` defaults in the runtime (`4-runtime/33`–`35`) and surface; the chain attaches a
-`transition` to a stacked layer. Both dispatch to these same rungs. The Motion semantics
-live in `3-motion/41`–`42`; the mechanics in `4-runtime` + `5-realization`.
+**`presence` and mounted state are orchestrations over `motion`, not new primitives.**
+`FxPresence` (`1-surface/54`) adds the enter/hold/exit lifecycle and the `preset` defaults in
+the runtime (`4-runtime/33`–`35`) and surface; `FxView` state mode selects a named target. Both
+dispatch to these same rungs. Ordered phases are different: they consume the `clock` node below
+because native owns advancement between multiple targets. The Motion semantics live in
+`3-motion/41`–`42`; the mechanics in `4-runtime` + `5-realization`.
 
 **The driver vocabulary generalizes to `target` / `clock` / `source` (decision 14).** The
 shipped `motion` node is the `target` driver: a discrete state, eased by the platform's own
-spring. `clock` (a native timeline: loop, keyframe sequence, stagger) and `source` (a native
-scroll or gesture value, mapped natively) are additive driver nodes; their rung schema lands
-with their build tasks. The iOS content rung floors at `os:17` — the retarget path steps
-`SwiftUI.Spring`, and there is no stock solver below 17 — so on earlier iOS the ladder
-degrades to `{ via: 'none' }`: instant placement, consistent with the reduce-motion posture
-(`41` decision 9).
+spring. `clock` supplies native logical time, and `source` maps a native scroll or gesture value.
+The presentation plan composes those leaves (`06`); the phase rung below records the first
+content-only prototype, not the general grammar. The iOS content rung floors at `os:17` — the
+retarget path steps `SwiftUI.Spring`, and there is no stock solver below 17 — so on earlier iOS
+the ladder degrades to `{ via: 'none' }`: instant placement, consistent with the reduce-motion
+posture (`41` decision 9).
+
+### `clock` — native logical time (phase prototype rung)
+
+The first implemented `clock` rung snapshots a declarative `FxPhaseSequence` on a changed numeric
+trigger and advances one fx-owned content wrapper from native completion callbacks. It proves one
+backend shape. The general program compiler may use a clock for timed tracks, delays, repeats, and
+logical-time effect writers without adopting this descriptor (`06`/`37`). Platform primitives stay
+private to lowering.
+
+```ts
+clock: {
+  id: 'clock', kind: 'driver', interaction: 'none', phase: 'v2',
+  properties: {
+    opacity:    { type: 'number', default: 1, range: [0, 1] },
+    scale:      { type: 'number', default: 1, range: [0, 4] },
+    translateX: { type: 'number', default: 0 },
+    translateY: { type: 'number', default: 0 },
+    rotate:     { type: 'number', default: 0 },
+  },
+  lower: {
+    ios: [
+      { via: 'native', primitive: 'UIView.animate(springDuration:bounce:)',
+        applyVia: 'FxAnimationDriver completion chain', clock: 'timeline',
+        cadence: 'ambient', target: 'content',
+        requires: { os: 17, substrate: 'expo-view' } },
+    ],
+    android: [
+      { via: 'native', primitive: 'SpringAnimation',
+        applyVia: 'FxAnimationDriver completion chain', clock: 'timeline',
+        cadence: 'ambient', target: 'content',
+        requires: { os: 21, substrate: 'expo-view' } },
+    ],
+  },
+},
+```
+
+The prototype is headless-built on both platforms (DEF-022). Its first phase seats; later phases
+chain; a repeat loops last → first. Generation guards invalidate queued advancement. Preserve
+these findings when the program runtime replaces the descriptor. Do not generalize its current
+pause implementation without applying the platform lifecycle rules in `37`.
 
 ## Who reads what
 
@@ -377,7 +423,8 @@ proof — each consumer's needs are fields the schema carries.
 | Consumer | When | Reads | Produces |
 |---|---|---|---|
 | **Adapter dispatch** | runtime (JS wrapper) | `lower[platform]`, `requires.os`, `primitive`, `applyVia`, `substrate` | which native view/prop to mount |
-| **Compiler lowering** | build time | rungs with `via:'shader'`, `asset`, `applyVia`, `clock`, `uniforms` | emitted `.metal`/`.agsl` + native binding |
+| **Runtime presentation compiler** | native run snapshot | selected property/uniform rungs plus `06` plan nodes | platform execution islands/dependencies |
+| **Build-time shader emitter** | build time (deferred) | rungs with `via:'shader'`, `asset`, `applyVia`, `clock`, `uniforms` | emitted `.metal`/`.agsl` + native binding |
 | **Runtime feature-detection** | runtime | `requires.os`, `requires.feature`, ladder order | chosen rung / graceful `none` |
 | **Substrate selection** | runtime | `node.interaction`, `node.kind`, `requires.substrate`, `ctx.target` | hosted vs expo-view mount (drivers fork by `target`) |
 | **Clock wiring** | both | `clock` | TimelineView / display-link / frame-nanos |
@@ -400,13 +447,12 @@ proof — each consumer's needs are fields the schema carries.
    intended use selects between them.
 5. **BYO is a `shader` node with developer-supplied assets**, not a separate
    mechanism. Same rungs, different asset origin.
-6. **The manifest is dispatch + contract, not codegen.** It points at three
-   hand-written engines: native bindings, the IR→MSL/AGSL emitter, and the runtime
-   (G). Green rungs (`via:'native'`) are complete from the manifest; blue rungs
-   (`via:'shader'`) still need the emitter.
-7. **Adapter and compiler are both manifest consumers** — adapter is the trivial
-   reader, compiler the sophisticated one. The choice between them is deferrable
-   (`03-adapter-vs-compiler.md`) because the source of truth does not change.
+6. **The manifest is leaf dispatch + contract, not the presentation graph or codegen.** It points
+   at native bindings/renderers and supplies capabilities to the runtime plan compiler; a deferred
+   shader emitter may also consume it.
+7. **Compiler roles are distinct (`03`).** The runtime presentation compiler consumes this
+   manifest plus `06` and is required for user-authored programs. The build-time shader emitter is
+   separately deferred; one does not fire or replace the other.
 8. **Out-of-scope and planned rungs stay in the manifest** with `status`, so
    platform asymmetries (e.g. `content-distort`) are documented as data.
 9. **A node with no satisfiable rung on a platform is *unavailable*, not an error.**
@@ -417,9 +463,9 @@ proof — each consumer's needs are fields the schema carries.
     eases agnostic animatable properties to discrete targets; the same node carries a
     `expo-view` content rung (wrap RN content in an fx-owned wrapper and animate that,
     transform-only ⇒ touch-safe) and a
-    `hosted` effect rung (fx's own layer). `presence` and the chain's `.animate()` are
-    orchestrations over it, not new primitives. The default spring/easing is always the
-    platform's own (the law).
+    `hosted` effect rung (fx's own layer). `presence`, state surfaces, and program `to` leaves are
+    orchestrations over it, not new primitives. The default spring/easing is always the platform's
+    own (the law). `EffectStack.animate()` is inert prototype metadata and not part of lowering.
 11. **The content-vs-effect fork is explicit on the rung, matched by a `target` axis.**
      Each `kind:'driver'` rung declares `target: 'content' | 'effect'`; `select(node,
      platform, ctx)` keys on `{ deviceOS, wantInteractive, target }` (default `'effect'`)
@@ -455,8 +501,12 @@ proof — each consumer's needs are fields the schema carries.
      maps the offset to `opacity`/`scale` on fx-owned hosted tiles,
      `requires {os:21, substrate:hosted}` `target:'effect'`; lower fidelity than the iOS
      render-server rung, documented honestly. The ambient-RN-scroll best-effort tier remains
-     deferred (its own cross-platform capability, its own later rung). The `clock` node is
-     still unbuilt.
+     deferred (its own cross-platform capability, its own later rung). **The first content-only
+     clock prototype is headless-built on both platforms (DEF-022):** an ordered phase snapshot
+     advances the existing native spring driver over one fx-owned wrapper;
+     `requires {os:17, substrate:expo-view}` on iOS and `{os:21, substrate:expo-view}` on Android.
+     General keyframes and hosted-effect targets now build through Phase P's plan compiler; this
+     prototype rung itself does not grow those fields.
 15. **Per-effect typed config is canonical in the manifest, derived in TypeScript (U2-003).**
      Every node declares its typed inputs inline (`uniforms`, or a driver's `properties`); the
      config types a developer passes are *generated from* those specs at the type level
@@ -473,20 +523,24 @@ proof — each consumer's needs are fields the schema carries.
      `ambient` throttles to a lower-frequency native clock, visible `display-rate` continues to
      run, and actively interacting participants run. Spring-eased driver rungs carry no `cadence`
      (they ease to a target, they do not run a perpetual loop).
-17. **The driver vocabulary is sequenced, and native animation primitives stay private to
-     lowering (DOC-034, 2026-06-29).** The driver layer (decision 14) lands in the order
-     `target → state → clock.phase → clock.keyframes → source`: `state` rides the existing
-     `target` driver (a named discrete state selecting a `motion` shape — no new node);
-     `clock` carries two rungs, `clock.phase` then `clock.keyframes`; `source` is the Lane 1
-     driver already shipped/described in decision 14. Each rung lowers
+17. **Driver leaves and native primitives stay private to lowering (reframed 2026-07-10).**
+     `target`, `clock`, and `source` classify leaf behavior; state is named target semantics, not a
+     new node. `FxPresentationPlan` composes the leaves instead of exposing an ordered rollout as
+     the grammar. Each leaf lowers
      `JS semantic target/config → driver descriptor (IR) → platform resolver → native
      primitive → native-owned frames → semantic event`. The descriptor is IR, not a public
      graph. Per decision 2, the native primitives the resolver picks — SwiftUI
      `PhaseAnimator`/`KeyframeAnimator`/`.animation(value:)`, UIKit/Core Animation, Compose
      `updateTransition`/`keyframes`, `android.animation`, `androidx.dynamicanimation` — **stay
      private to lowering**; no `swiftui*`/`compose*` name surfaces above the manifest. The
-     `clock.phase`/`clock.keyframes` rung schemas land with their build tasks; `41` decision 15
-     owns the motion-vocabulary side and the hybrid-timing principle.
+     The phase descriptor that landed with DEF-022 is compatibility input. `06` and `43` now own
+     the general graph, including keyframes, parallelism, delays, repetition, and markers. `41`
+     decision 15 owns the leaf-vocabulary side and the hybrid-timing principle.
+18. **Temporal composition is a separate versioned plan IR (`06`, 2026-07-10).** Manifest nodes
+     declare leaves and eligible platform rungs. `sequence`, `parallel`, `repeat`, `delay`, markers,
+     keyframe structure, target addresses, and completion barriers live in `FxPresentationPlan`.
+     The native compiler binds plan channels to this manifest atomically. The phase-only `clock`
+     rung remains backend/prototype evidence, not the full chain model.
 
 ## Open questions
 

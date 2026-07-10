@@ -63,6 +63,9 @@ knob — is deferred from the V1 surface, DOC-019; it resurrects with MOT-002, M
   transforms that (transform/opacity only ⇒ touch-safe).
 - **`appear`** — whether `visible: true` on the *initial* mount plays the enter envelope or
   shows instantly. Default plays enter; opt out with `appear={false}`.
+- **`animation` (Phase P)** — an optional `{ enter, exit }` pair of finite
+  `FxAnimationProgram`s (`58`). Presence still owns retention and unmount; the programs own only
+  presentation. The public lifecycle map must not expose arbitrary extra phases.
 
 ## Children — any children, one wrapper, no per-child motion
 
@@ -150,6 +153,8 @@ content and rely on overflow.
 5. **Separate component from the effect render-targets** (`<EdgeGlow>` etc.) — it wraps
    content rather than drawing; it may share the native view base (`51`) but is its own
    public component.
+6. **Custom enter/exit programs reuse the general native runtime.** They must be finite, target the
+   one managed wrapper/keyed local effects, and cannot replace the deferred-unmount handshake.
 
 ## Open questions
 

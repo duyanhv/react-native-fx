@@ -102,8 +102,9 @@ subtree.)
 
 - **native** — the system view owns morph + (with `interactive`) press response; fx does
   not drive it per frame.
-- **state-eased** — `intensity` (`fractionComplete`) and `tint` change discretely, eased by
-  `transition`.
+- **discrete effect targets** — `intensity` (`fractionComplete`) and `tint` change as native
+  properties. User-program easing requires their channels to register with the program runtime
+  (`37`); system-owned glass interaction remains native independently.
 - **interactive-native-input** — `interactive:true` enables the system liquid press; it is
   `self`, so fx does **not** route it to the runtime (G).
 

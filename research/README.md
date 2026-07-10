@@ -18,15 +18,16 @@ fx is first a **native presentation runtime**: it owns the layer between layout 
 (`0-spine/04`). The *how* borrows a compiler's shape — a surface language, an IR, and a
 backend that runs it — so every research doc is one of those **planes**, for one of two
 **domains**. Lead with the runtime; compiler-style lowering is the mechanism, not the
-identity (and it applies to effects, not motion — `03`).
+identity. It applies to both domains: effect topology lowers to renderers/shaders, while a
+user-authored animation program lowers at runtime to native executable islands (`03`/`06`).
 
 ### Three planes (altitude)
 
 | Plane | What it is | Folder |
 |---|---|---|
-| **Surface** | what the developer writes — primitives (`FxPresence`, `FxView`, `FxPressable`, `<Fx>`, `FxGroup/FxItem`), scoped behavior props (`preset`/`feedback`/`effect`), and builders (`fx.motion.*`, `fx.effect.*`). Optional named effect components are sugar only when fx draws the whole thing. | `1-surface/` |
-| **Vocabulary** | the agnostic capability IR + its per-platform lowering ladders — *the manifest*. Node ids are the naming authority and the seam between personas. | `0-spine/02` |
-| **Runtime** | the native engines the manifest points at — effect renderers and the owned content-motion engine (shadow node, layout read, state, animation driver), interaction & scheduling; expanded per-platform. | `4-runtime/`, `5-realization/` |
+| **Surface** | what the developer writes — primitives, scoped behavior props, and four data builders: `fx.effect.*`, `fx.motion.*`, `fx.animation.*`, `fx.source.*`. | `1-surface/` |
+| **Vocabulary** | two agnostic IRs: the leaf capability manifest and the versioned presentation plan. | `0-spine/02`, `0-spine/06` |
+| **Runtime** | effect renderers, target drivers, the native plan compiler/coordinator, interaction, and scheduling; expanded per platform. | `4-runtime/`, `5-realization/` |
 
 ### Two domains (what flows through every plane)
 
@@ -34,9 +35,9 @@ identity (and it applies to effects, not motion — `03`).
   (render-targets & modifiers). Effects are mounted by `<Fx>` or attached to `FxView` as
   decoration; they do not wrap RN content. → `2-effects/`
 - **Motion** — what fx *animates*: presence/entrance-exit, content transform, lifecycle
-  envelopes (drivers & the presence runtime). Motion wraps developer content in one
-  managed native presentation target and animates transform/opacity above Yoga layout. A
-  **peer of Effects**, because fx owns its engine. → `3-motion/`
+  envelopes, effect-uniform values, and user-authored sequence/parallel/keyframe/repeat programs.
+  Motion wraps developer content in one managed target and may address keyed fx-owned effect
+  layers. Native compiles and executes the program above Yoga layout. → `3-motion/`
 
 ### The surface methodology
 
@@ -46,7 +47,7 @@ the native/runtime ownership boundaries fx physically mounts:
 | Primitive | Owns |
 |---|---|
 | `FxPresence` | presence lifecycle: `visible` → enter/hold/exit/deferred unmount |
-| `FxView` | mounted-state presentation: `state` → transform/opacity, optional decoration |
+| `FxView` | mounted-state or user-program presentation over one wrapper, optional keyed decoration |
 | `FxPressable` | native press recognizer + platform feedback |
 | `<Fx>` | fx-owned drawn effects, single effect id or `EffectStack`; interactive shader surface via `interactionMode` |
 | `FxGroup` / `FxItem` | the honest compound: each item contributes a real native glass surface that morphs between siblings (glass-only in V1; `FxItem` is JS-only) |
@@ -57,7 +58,8 @@ Everything else is a prop or data:
 - `feedback` = press behavior bundle for `FxPressable`.
 - `effect` = visual effect id / `EffectStack`, owned by `<Fx>` or attached as `FxView`
   decoration.
-- `motion` = explicit `MotionSpec` map; this is the cross-platform shape override.
+- `motion` = explicit `MotionSpec` target/shape; this is the cross-platform shape override.
+- `animation` = `FxAnimationProgram`; a serializable user-authored native execution program.
 - `tune` = semantic intent adjustment inside the platform family.
 - `transition` = expert timing only.
 
@@ -92,8 +94,9 @@ which domain" — and that pair is its folder.
 ### Two personas (who touches what)
 
 - **Shader/effect author** (rare — you, or a contributor) — touches Vocabulary + Runtime.
-- **JS consumer** (95%+) — touches Surface only; uses primitives, behavior presets, and
-  builders; never authors a shader, never designs every frame, never drives a frame.
+- **JS consumer** (95%+) — touches Surface only; uses presets or authors an agnostic animation
+  program over their own wrapped content/effects. They may define targets/keyframes, but never
+  drive a frame or name platform frameworks.
 
 ## Doc map (by plane)
 
@@ -105,9 +108,10 @@ Filenames are **stable IDs** (the `02`, `40`, `50` shorthand the docs cite); the
    00-thesis-and-personas.md          consumer vs author; the goal; "JS never authors shaders"
    01-substrates-and-hosting.md       hosted vs expo-view; the Expo Host conflict (#46549)
    02-capability-ir-and-lowering.md   ★ the manifest schema, IR vocabulary, lowering ladder
-   03-adapter-vs-compiler.md          the two manifest-consumer strategies
+   03-adapter-vs-compiler.md          adapter, runtime-plan compiler, shader compiler/emitter roles
    04-state-ownership-and-boundaries.md  who owns desired/tree/layout/presentation/pixels (the spine)
    05-native-boundary-decision.md     Expo Modules vs Nitro vs RN Runtimes vs raw Fabric (ADR)
+   06-presentation-plan-ir.md         ★ normalized cross-domain plan + runtime lowering boundary
 
 1-surface/    the consumer API (Surface plane) — three layers, one scoped prop language
    50-api-and-presets.md              ★ umbrella: the 3 layers + shared prop language + presets + adapter
@@ -115,6 +119,7 @@ Filenames are **stable IDs** (the `02`, `40`, `50` shorthand the docs cite); the
    55-composition-chain.md            effect composition — fx.effect → EffectStack  [researched]
    56-platform-behavior-presets.md    preset/feedback/effect — platform-native behaviors (NOT UI components)  [researched]
    57-content-primitives.md           FxView · FxPressable · FxGroup/FxItem (effects → 55) [researched]
+   58-animation-programs.md           fx.animation.* + FxAnimationProgram binding [researched]
 
 2-effects/    domain: things fx draws (semantics; mechanics → 5-realization)
    20-fills.md · 21-materials-and-glass.md · 22-shaders.md · 23-filters.md · 24-symbols.md
@@ -123,6 +128,7 @@ Filenames are **stable IDs** (the `02`, `40`, `50` shorthand the docs cite); the
    40-motion-reactivity-and-data-flow.md   regimes A/B/C; the reactive/transition channel
    41-motion-vocabulary.md            the agnostic animatable primitives + the law   [researched]
    42-presence-and-lifecycle.md       enter/hold/exit; the presence preset catalog   [researched]
+   43-animation-program.md            program algebra, timing, interruption, repeat [researched]
 
 4-runtime/    the native engine plane (the moat; mechanics)
    30-interaction-and-gestures.md · 31-lifecycle-and-teardown.md · 32-host-safe-hittest-and-sdf.md
@@ -130,6 +136,7 @@ Filenames are **stable IDs** (the `02`, `40`, `50` shorthand the docs cite); the
    34-animation-driver.md             the from-scratch native animation engine       [design]
    35-view-state.md                   mount/unmount coordination, the presence FSM    [design]
    36-runtime-architecture.md         the object model — who owns what, how they wire [design]
+   37-animation-program-runtime.md     native plan compiler/coordinator/islands      [design]
    51-expo-modules-view.md            the native-view authoring base (the boundary)
 
 5-realization/  per-platform expansion of the runtime
@@ -147,7 +154,7 @@ _legacy/      the pre-restructure flat 00–09 (deep build-reference detail; kee
 
 ## Authorities (which doc owns what)
 
-- **Capability vocabulary, IR, lowering schema** → `02`. Node ids name everything.
+- **Leaf capability vocabulary and lowering schema** → `02`; **presentation-plan IR** → `06`.
 - **The law (platform-native defaults) + personas** → `00`; **motion's restatement** → `41`.
 - **The state-ownership model** (who owns desired/tree/layout/presentation/pixels) → `04`
   — the static spine beneath layout, presence, children, animation.
@@ -157,9 +164,10 @@ _legacy/      the pre-restructure flat 00–09 (deep build-reference detail; kee
   vs Nitro/JSI vs RN Runtimes vs raw Fabric) → `05`.
 - **Platform mechanics** (recognizers, render loop, clock, API levels) →
   `5-realization/structure.{ios,android}.md` — the sole home for a mechanic.
-- **Public API, scoped props, presets, palettes, BYO** → `50` (+ `54`–`57`).
-- **The owned content-motion runtime** (shadow node, layout, driver, state) →
-  `33`/`34`/`35`. **Interaction runtime** → `30`–`32`.
+- **Public API, scoped props, presets, palettes, BYO** → `50` (+ `54`–`58`).
+- **The owned content-motion runtime** (shadow node, layout, leaf driver, state) →
+  `33`/`34`/`35`; **native program compiler/executor** → `37`. **Interaction runtime** →
+  `30`–`32`.
 
 ## Per-folder indexes & the fan-out protocol
 
@@ -185,9 +193,9 @@ If you are an agent researching a folder:
 6. **Anything needing a device stays `open` until verified** — effects don't run
    headless, neither Metal nor the hosted renderers.
 
-**Dependency order** (what must be stable before what): `0-spine` (manifest + law +
-contract) → `2-effects` / `3-motion` (semantics) → `5-realization` + `4-runtime`
-(mechanics) → `1-surface` (the API that composes them) → `6-ship`.
+**Dependency order** (what must be stable before what): `0-spine` (manifest + plan IR + law +
+contract) → `2-effects` / `3-motion` (leaf + program semantics) → `1-surface` (binding/API) →
+`5-realization` + `4-runtime` (compiler/mechanics) → `6-ship`.
 
 ## Phase axis
 
@@ -199,6 +207,9 @@ contract) → `2-effects` / `3-motion` (semantics) → `5-realization` + `4-runt
   SDF touch pass-through, RNGH coexistence — **and content motion**: `FxPresence`, the
   animation driver, shadow-node/layout integration, the mount/unmount handshake.
   `content-distort` on Android.
+- **Phase P — native presentation programs across both substrates.** A versioned program binds
+  content/effect targets on one surface and compiles into peer platform execution islands. Phase P
+  extends the shipped V2 runtime; it does not add a third substrate or a per-frame JS channel.
 
 ## Status legend & tracker
 
@@ -216,11 +227,11 @@ Anything device-bound stays at `researched (design) · device-verify pending` un
 
 | Area | Status |
 |---|---|
-| `0-spine` (thesis, substrates, manifest, adapter-vs-compiler, state-ownership, native-boundary) | researched |
-| `1-surface` (`50` umbrella · `54` presence · `55` effects · `56` presets · `57` primitives) | researched (API) · native mechanics → `4-runtime` |
+| `0-spine` (thesis, substrates, manifest, plan IR, compiler roles, ownership, native boundary) | researched · program implementation pending |
+| `1-surface` (`50` umbrella · `54` presence · `55` effects · `56` presets · `57` primitives · `58` programs) | researched (API) · program implementation pending |
 | `2-effects` (20–24) | researched |
-| `3-motion` (`40` reactivity · `41` vocabulary · `42` presence) | researched (semantics) · runtime → `4-runtime/33–35` |
-| `4-runtime` (`30–32` interaction · `33–35` owned content runtime) | researched (design) · `33–35` device-verify pending |
+| `3-motion` (`40` reactivity · `41` targets · `42` presence · `43` programs) | researched (semantics) · runtime → `4-runtime/33–37` |
+| `4-runtime` (`30`–`32` interaction · `33`–`35` leaf content runtime · `36` objects · `37` program compiler) | researched (design) · program implementation pending |
 | `5-realization` structure.ios/android | researched |
 | `6-ship` (52–53) | researched |
 
@@ -239,7 +250,7 @@ Old flat layout → new plane folders. **Filenames unchanged**, so all `see 02` 
 | `51` | `4-runtime/` |
 | `52`–`53` | `6-ship/` |
 | `structure.{ios,android}.md` | `5-realization/` |
-| — (new) | `1-surface/54`, `55` · `3-motion/41`, `42` · `4-runtime/33`, `34`, `35` |
+| — (new) | `0-spine/06` · `1-surface/54`, `55`, `58` · `3-motion/41`, `42`, `43` · `4-runtime/33`, `34`, `35`, `37` |
 
 The earlier flat `00–09` are archived in `_legacy/` (still cited for deep build-reference
 detail — full Swift/Metal/glass code, device caveats). Keep until the implementation no

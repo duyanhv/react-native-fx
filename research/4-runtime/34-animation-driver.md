@@ -1,17 +1,16 @@
 # Runtime: the animation driver
 Status: researched (design) · source-audit pass · retarget contract device-verified (U6-001, RT-007) · hard-retarget matrix device-verified (U6-002, RT-016) · `transient` catalog feel device-verified (U6-003; MOT-001 closed, U7-003)
 Phase: v2
-Feeds: 42-presence-and-lifecycle.md, 41-motion-vocabulary.md, structure.{ios,android}
+Feeds: 37-animation-program-runtime.md, 42-presence-and-lifecycle.md, structure.{ios,android}
 
 ## Why this matters
 
-This is the engine that makes "JS sets a target, native eases to it" real for content
-motion — fx's own, built from the platform's native animation primitives rather than
-a third-party lib. It owns the interruptible envelope: spring/timing math, retargeting
-mid-flight, and emitting the discrete completion events the data-flow contract (`40`)
-promises back to JS.
+This is the **leaf target executor** that makes "JS sets a target, native eases to it" real.
+It owns one interruptible content envelope: spring/timing math, mid-flight retargeting, and one
+native completion callback. It does not parse user programs, coordinate parallel barriers, repeat
+subtrees, or address effect uniforms. The program compiler and coordinator own those jobs (`37`).
 
-## The two realization families
+## The realization families
 
 The driver is not one engine — it splits by *what is animated*, and the split is the
 same one the manifest already encodes per platform:
@@ -19,12 +18,13 @@ same one the manifest already encodes per platform:
 | Target | iOS primitive | Android primitive |
 |---|---|---|
 | **wrapped RN content** (transform/opacity) | render-server springs (`UIView.animate(springDuration:bounce:)` / `CASpringAnimation`); `CADisplayLink` + `SwiftUI.Spring` integrator on retarget | Android **View** animation (`ViewPropertyAnimator`, `androidx.dynamicanimation` springs; `animateToFinalPosition()` retargets) |
-| **fx's own effect layers** (glow, glass, mesh) | SwiftUI animation | **Jetpack Compose** animation (`spring()` / platform standard; M3 Expressive where present) |
+| **fx-owned hosted effect** | SwiftUI animation for SwiftUI-hosted leaves | Compose animation only for Compose-hosted leaves |
+| **fx-owned plain-view / GPU effect** | Core Animation, `UIViewPropertyAnimator`, or native uniform writer | `ObjectAnimator`/`ValueAnimator` or native uniform writer |
 
-Content uses the lower UIKit/View layer (it can move real RN views without hosting
-them); effects use SwiftUI/Compose (they animate fx's own drawn content). Both are
-touch-safe and need no JSI / C++ (rule #7). The mechanics expand in
-`structure.{ios,android}`; this doc owns the cross-platform driver contract.
+Content uses the lower UIKit/View layer because it can move real React Native views without
+hosting them. An effect uses the primitive that owns that effect leaf; the Android default effect
+backend is not assumed to be Compose. The program compiler chooses among these leaves and may
+promote exact mixed synchronization to one logical-time island (`37`). None needs JSI or C++.
 
 ## Findings — the driver needs no synchronous boundary
 
@@ -138,17 +138,19 @@ internal lossless bridge stays `bounce ≈ 1 − dampingRatio`, `stiffness ≈ (
 
 ## Findings — reduce-motion
 
-The driver checks the OS reduce-motion / animation-scale setting at the start of each
+The shipped leaf driver checks the OS reduce-motion / animation-scale setting at the start of each
 animation envelope. When active (`UIAccessibility.isReduceMotionEnabled` on iOS;
 `Settings.Global.TRANSITION_ANIMATION_SCALE` = 0.0 or `ANIMATOR_DURATION_SCALE` = 0.0
 on Android), the driver sets the animation duration to 0, applies the target
 immediately, and fires `onTransitionEnd` synchronously. The policy is recorded in
-`41`/`42` and applies to all content motion (presence enter/exit, state transitions).
+`41`/`42` and applies to preset/state content motion. The general program coordinator additionally
+observes setting changes during a run and applies finite/infinite program endpoint rules (`37`).
 
 One Android mechanic to honor (DOC-009): duration-based animators respect
 `ANIMATOR_DURATION_SCALE` automatically, but **springs and physics-based animations do
 not** — the driver gates them manually (`ValueAnimator.areAnimatorsEnabled()`), or the
-reduce-motion policy silently fails for exactly the animations fx prefers.
+reduce-motion policy silently fails for exactly the animations fx prefers. That API begins at 26;
+the supported lower range uses the `Settings.Global` scale reads already named above.
 
 ## Research questions
 
@@ -169,12 +171,12 @@ reduce-motion policy silently fails for exactly the animations fx prefers.
   off-window / backgrounded pause policy stays owned by `31`.)*
 - How are completion / state-change events emitted back across the thin async boundary
   (`onTransitionEnd`), and what is their ordering guarantee under rapid toggles?
-- Does the content driver and the effect driver share scheduling, or run independently?
-- **Effect↔content composition.** When both the GPU effect surface (`metalView` / shader
-  render node) and the content-motion intermediate container are active in the same
-  `FxSurfaceView`, how do they compose in z-order, hit-testing, and the combined
-  shader-and-motion case? This is the intersection of SPINE-004 (composition as API-layer
-  prop — background/overlay/surface) and the U3 V2 interactive surface. Not decided in V1.
+- ~~Does the content driver and the effect driver share scheduling?~~ **Resolved at the program
+  level (`37`):** independent islands by default, dependency barriers for sequencing, and one
+  logical-time/effect-frame island only when exact mixed synchronization requires it.
+- **Effect↔content z-order and hit-testing.** The program model resolves scheduling but not visual
+  placement. The surface still owns background/overlay/surface composition and target
+  registration (`55`/`58`).
 
 ## Open questions
 

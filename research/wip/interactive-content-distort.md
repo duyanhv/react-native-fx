@@ -72,11 +72,10 @@ not the default.
 - **Gesture trail — DEF-011 + DEF-006:** continuous touch → uniform must be native- or
   UI-thread-driven (never per-frame JS, rule #1). DEF-011 owns gesture claiming/arbitration vs
   scrollers; DEF-006 (Reanimated UI-thread channel) is the continuous source channel.
-- **General home — the Lane 1 `source` grammar (post-v2).** The canon animation grammar
-  (`3-motion/41` decision 15) sequences `source` last — after `target`, `state`, `clock.phase`, and
-  `clock.keyframes`. The ripple's own animation (impulse decay = `clock.phase`/
-  `keyframes`; gesture center = `source`) composes through that same post-v2 chaining grammar, so
-  building it now would pre-empt that design.
+- **General home — program leaves plus Lane 1 source.** The canonical program (`3-motion/43`)
+  composes target/keyframe/repeat work; Lane 1 supplies the native gesture source. Impulse decay is
+  a finite/repeating program and gesture center is a source binding. Neither moves frames through
+  JavaScript.
 
 **Placement verdict:** the DEF-009 mechanic is V1.x-shipped; DEF-020/DEF-011/DEF-006 are V2
 *enablers*; the interactive water-ripple as a real, declarative, composable capability is

@@ -108,14 +108,16 @@ draws itself, samples nothing — safe over content). Feeds `effect=` ids
 - **native clock** — `time` is native-injected each frame (the generative animation).
 - **interactive-native-input** — under `interactionMode:'active'`, the recognizer feeds
   `pressDepth`/`pointerX`/`pointerY` natively (`30`); JS never streams the pointer.
-- **state-eased** — semantic uniforms (intensity, colors) change discretely, eased by
-  `transition`; `time`/`resolution` are never JS-set.
+- **discrete semantic uniforms** — intensity and colors update as native targets;
+  `time`/`resolution` are never JS-set. User-authored easing and keyframes arrive through keyed
+  effect targets in the presentation-program runtime (`37`), not `EffectStack.animate()` (`55`).
 - **intro/outro is composed, never a baked envelope (MOT-008, DEF-007).** fx hardcodes no
   shader-internal intro/outro envelope — not for curated effects, not for BYO. An effect's
   lifecycle animation is reached through the same three channels for both: the `FxPresence`
   wrapper envelope (whole-surface appear/disappear, transform/opacity), the shader's own
-  `time`-driven code (the self-contained reveal), and semantic uniforms eased by `transition`
-  / re-fired by `triggerKey` (one-shots, `40`). So a BYO author has full parity by construction;
+  `time`-driven code (the self-contained reveal), and semantic uniforms driven by a bound
+  animation program / re-fired by `triggerKey` (one-shots, `40`). So a BYO author has full parity
+  once the program effect-target backend lands;
   there is no BYO envelope-declaration mechanism and no reserved reveal/lifecycle uniform (`40`
   § Open questions for the contract).
 
@@ -129,8 +131,9 @@ draws itself, samples nothing — safe over content). Feeds `effect=` ids
 ## Events
 
 `onLoad`, `onError` (always); `onPressIn/Out/Press/LongPress` **only** when interactive
-(`interactionMode`); `onTransitionEnd` when a uniform transition completes. **Semantic
-events only — no per-frame pointer stream** (`04`/`35`).
+(`interactionMode`). A bound program reports root lifecycle and explicit markers through
+`onAnimationEvent`; uniform leaf completions remain native. **Semantic events only — no per-frame
+pointer stream** (`04`/`35`/`40`).
 
 ## Decisions
 

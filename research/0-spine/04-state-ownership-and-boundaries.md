@@ -31,7 +31,7 @@ a pipeline; **fx sits between layout and pixels**, and owns only that slice.
 
 | Owner | Owns | Does **not** own | The rule for fx |
 |---|---|---|---|
-| **JS (the app)** | *desired* state — `visible`, `state`, `preset`, uniform/config targets; declarative intent | frames, pixels, layout, presentation | fx **receives** desired state as props; never asks JS to compute motion |
+| **JS (the app)** | *desired* state — `visible`, `state`, `preset`, a serializable animation program, uniform/config targets; declarative intent | frames, pixels, layout, presentation | fx **receives** desired state as props; never asks JS to compute motion |
 | **React** | the *mounted tree* — which components exist, identity (keys), mount/unmount, reconciliation | anything visual or native | fx may not seize unmount; it **coordinates** with React (the handshake) |
 | **RN / Yoga** | *layout* — every view's frame (size, position), flow | transforms, opacity, the render loop | fx **reads** the post-layout frame; it never **writes** layout, never fights Yoga |
 | **fx** | *presentation state* — transform, opacity, the animation envelope, the presence lifecycle | desired state, layout, pixels | fx owns the slice **above layout, below pixels** — its actual territory |
@@ -42,7 +42,8 @@ a pipeline; **fx sits between layout and pixels**, and owns only that slice.
 The bugs live at the boundaries, so each seam gets one rule:
 
 - **JS → React** — declarative: JS sets props, React reconciles. fx's desired state
-  arrives as props (`visible`, `tune`, uniform targets), nothing imperative per frame.
+  arrives as props (`visible`, an animation program + trigger, uniform targets), nothing
+  imperative per frame.
 - **React → Yoga** — the mounted tree drives layout. fx does not insert itself here; it
   wraps content in **one host view it owns** (per `33`) and lets Yoga lay it out.
 - **Yoga → fx** — fx **reads** the resolved frame to resolve travel/origin, then animates
@@ -186,8 +187,8 @@ a decision. The **substrate-depth** a capability needs is likewise a `05` mechan
    what stops `preset="transient"` from collapsing into a fixed `edge="bottom"` with native
    curves.
 7. **Native presentation state is exposed to JS only as semantic events or async
-   snapshots** — never as a live frame stream. JS may *receive*: `phase`
-   (enter/hold/exit), `loaded`/`error`, the resolved lowering, an interrupt result, a
+   snapshots** — never as a live frame stream. JS may *receive*: lifecycle state,
+   explicit program markers, `loaded`/`error`, the resolved lowering, an interrupt result, a
    measured frame (on demand). JS may **not** subscribe to per-frame state — the frame
    loop stays native (the contract, `40`). This is the read-side of "fx owns presentation
    state": JS sets the target and hears *outcomes*, not *frames*.

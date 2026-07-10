@@ -1,8 +1,8 @@
 # API model & presets
 Status: researched
 Phase: v1
-Feeds: the public package; consumes 02, 20–24, 30, 40; defines the shared surface for 54–57
-Owns: the public JS surface — the three layers, the shared prop language, presets/palettes, adapter dispatch.
+Feeds: the public package; consumes 02, 06, 20–24, 30, 40; defines the shared surface for 54–58
+Owns: the public JS surface — the three layers, shared prop language, program binding, and adapter dispatch.
 
 ## Why this matters
 
@@ -25,7 +25,7 @@ presentation *behaviors* (presets applied to *your* content), not exported UI co
 |---|---|---|---|
 | **1 · Behavior presets** (platform-native) | named behaviors via props on primitives — `preset="transient"`, `feedback="native"`, `effect="edge-glow"` — applied to *your* content; each resolves the whole behavior per platform. Plus the curated **effect components** fx draws whole (`EdgeGlow`/…) — the one exception. | 95% of users | `56` |
 | **2 · Primitives** | the composable components: `FxPresence`, `FxView`, `FxPressable` (wrap *your* content); `<Fx>` (effects, single or stack); `Fx.Scroll` (hosted scroll-source context); `FxGroup`/`FxItem` | power users | `54`, `55`, `57` |
-| **3 · Builders & data** | `fx.effect.*` → `EffectStack`, `fx.motion.*` → `MotionSpec`, `fx.source.*` → `SourceSpec`; BYO assets | escape hatch | `55` |
+| **3 · Builders & data** | `fx.effect.*` → `EffectStack`, `fx.motion.*` → `MotionSpec`, `fx.animation.*` → `FxAnimationProgram`, `fx.source.*` → `SourceSpec`; BYO assets | escape hatch | `55`, `58` |
 
 A preset (layer 1) is a primitive (layer 2) with a `preset`/`feedback`/`effect` + native
 defaults; a primitive accepts builder output (layer 3) when you customize past the
@@ -46,6 +46,7 @@ only, and the `preset`/`motion`/`tune`/`transition` split is the law's shape-nat
 | `tune` *(deferred — V1.x / MOT-002)* | `{ speed, emphasis, distance }` | **intent** adjustment inside the platform family (`41`). Not on the V1 surface (DOC-019). |
 | `transition` | `{ duration?, delay?, easing?, spring? }` | **expert timing override only** — never a shape |
 | `effect` | **`EffectStack`** or effect id | the visual effect bundle/layer(s). **Two meanings by owner:** on `<Fx>` it *is* the fx-owned drawn surface; on `FxView` it is decoration *attached to your content*. |
+| `animation` | `{ program: FxAnimationProgram; trigger: number; policy? }` | binds one declarative program to the surface; native compiles and owns every frame |
 | `feedback` | press-behavior id (`native`) | press feedback bundle (`FxPressable`) |
 | `state` | named discrete | mounted-**state** target (`FxView`); native eases |
 | `visible` | boolean | presence **lifecycle** target (`FxPresence`) — mount retention, exit, unmount |
@@ -59,17 +60,17 @@ surfaces — a clear domain split, not a reduction. Events: `onTransitionEnd` (`
 native views register prefixed names (`onShader*`/`onFx*`) — the canonical mapping is pinned
 in `40` §Native ↔ public event-name mapping.
 
-**Builders and data types** (`55`/`41`): `fx.effect.*` → `EffectStack` (visual
-layers); `fx.motion.*` → `MotionSpec` (shape); `fx.source.*` → `SourceSpec` (a native
-source binding — DEF-014). `motion` takes a `MotionSpec` map; `effect` takes an
-`EffectStack`; `source` takes a `SourceSpec`; `transition` takes a `Transition`. They
-never cross.
+**Builders and data types** (`55`/`41`/`58`): `fx.effect.*` → `EffectStack` (static visual
+topology); `fx.motion.*` → `MotionSpec` (one target shape); `fx.animation.*` →
+`FxAnimationProgram` (temporal composition); `fx.source.*` → `SourceSpec` (a native source
+binding). The matching prop takes the matching type. They never cross.
 
 ### Per-component surfaces (props are scoped, not shared)
 
 ```tsx
 <FxPresence visible preset="transient" motion={{ enter, exit }} transition />        // lifecycle
 <FxView     state="selected" preset="lift" motion={{ idle, selected }} effect transition />  // mounted state
+<FxView     animation={{ program, trigger }} effect />                              // user program
 <FxPressable feedback="native" onPress />                                            // press recognizer
 <Fx         effect="plasma" interactionMode="active" onPress />                      // drawn effect (+ interactive)
 <FxGroup>…</FxGroup> / <FxItem>…</FxItem>                                            // morph compound
@@ -81,6 +82,8 @@ never cross.
 still scoped by owner** — there is no universal prop:
 
 - `transition` (and the V1.x-deferred `tune`) applies only where a `motion`/`preset` exists (the components that move).
+- `animation` binds a complete program and is initially exclusive with the compact preset/state
+  motion props on the same surface (`58`).
 - `effect` applies to `<Fx>` (the drawn surface) and optionally to `FxView` (decoration on
   your content) — different meaning per owner.
 - `composition` applies **only to effect layers** (where the effect sits), nowhere else.
@@ -196,8 +199,8 @@ by the runtime.
    owning component (`visible`→`FxPresence`, `state`→`FxView`, `feedback`→`FxPressable`,
    `interactionMode`→`<Fx>`), not a flat pool.
 3. **Builder namespaces map one-to-one to data types** — `fx.effect`→`EffectStack`,
-   `fx.motion`→`MotionSpec`, `fx.source`→`SourceSpec` (the source-binding builder, DEF-014);
-   they are not interchangeable. `preset`/`feedback`/`effect` are
+   `fx.motion`→`MotionSpec`, `fx.animation`→`FxAnimationProgram`, and
+   `fx.source`→`SourceSpec`; they are not interchangeable. `preset`/`feedback`/`effect` are
    three preset-like bundles on different owned surfaces (an honest domain split).
 4. **Props by default; compound only for real native layers** (`FxGroup`/`FxItem`).
 5. **Presets resolve in JS**; palettes/themes are pure config; `time`/`resolution` never in
@@ -205,8 +208,10 @@ by the runtime.
    in shipped V1 the `preset` bundle resolves **natively** (`FxPresence` passes it raw; the JS
    resolver is deferred, no consumer); palettes/themes are **deferred — no V1 consumer** (not a
    design-token layer).
-6. **The component layer is the adapter** — `select()` over the manifest; degrades, never
-   throws. **BYO reuses the `shader` node**, no separate API.
+6. **The component layer adapts leaf capabilities and binds programs.** It uses `select()` over
+   the manifest and degrades unavailable leaves. A bound program crosses the Expo Modules
+   boundary as one versioned plan and compiles natively (`06`/`37`). **BYO reuses the `shader`
+   node**, with no separate execution API.
 
 ## Decisions
 

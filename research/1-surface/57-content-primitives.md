@@ -1,7 +1,7 @@
 # Surface: content primitives
-Status: researched (API) · native mechanics open (→ 33/34/35)
-Phase: v1 (API) · v2 (the owned runtime behind them)
-Feeds: the public package; consumes 41, 54, 56; composed by 56
+Status: implemented (state/press/group) · phase prototype headless-built · program mode specified
+Phase: v1 state surface · v2 presentation-program surface
+Feeds: the public package; consumes 41, 54, 56, 58
 Owns: the content primitives — `FxView`, `FxPressable`, `FxGroup`/`FxItem`.
 
 ## Why this matters
@@ -13,7 +13,7 @@ explicit shape override (a typed map), `transition` is timing, `effect` is an `E
 
 ## The primitives
 
-### `FxView` — content with state-driven presentation
+### `FxView` — content with state- or program-driven presentation
 
 Wraps content and animates its **mounted-state** transform, driven by a discrete `state`
 (`40`). Touch-safe (transform/opacity on a managed wrapper, `04`/`33`).
@@ -37,6 +37,49 @@ Wraps content and animates its **mounted-state** transform, driven by a discrete
 lifecycle phase — that distinction is real, `41`) overrides the shape; `state` is the live
 target. fx wraps *your* card — it does not ship a `<Card>`. Fallback per key:
 `userMotion[state] ?? presetMotion[state] ?? identity` (`41`).
+
+The general animation mode runs a user-authored native program over the same one-wrapper ownership
+boundary:
+
+```tsx
+const bounce = fx.animation.sequence([
+  fx.animation.to({ content: { scale: 1.04, translateY: -8 } }),
+  fx.animation.to({ content: fx.motion.identity() }),
+]);
+
+<FxView animation={{ program: bounce, trigger: run }}>
+  <MyCard />
+</FxView>
+```
+
+`animation` is mutually exclusive with the preset/state convenience mode for the first release.
+It may target the one managed content wrapper and stable keyed fx-owned effects attached to the
+same surface. It cannot address arbitrary React children, selectors, or native refs (`58`).
+
+The existing phase mode is a headless-built prototype of the content-only completion chain:
+
+```tsx
+<FxView
+  phase={{
+    trigger: run,
+    phases: [
+      { phase: 'rest', motion: fx.motion.identity() },
+      { phase: 'lift', motion: { scale: 1.04, translateY: -8 } },
+      { phase: 'settle', motion: fx.motion.identity() },
+    ],
+    repeats: false,
+  }}
+  onPhaseChange={recordBoundary}
+>
+  <MyCard />
+</FxView>
+```
+
+Its generation guards, completion ordering, interruption behavior, lifecycle parking, and
+reduced-motion behavior are retained as backend evidence. `phase`, `FxPhaseSequence`, and
+`onPhaseChange` are compatibility syntax during the rework, not the final chain API. Normalize them
+to `sequence(to(...))` and migrate consumers to `animation` before the public surface freezes
+(`43`/`58`).
 
 ### `FxPressable` — native press feedback
 
@@ -71,19 +114,20 @@ and the system merges the sibling surfaces; the item need not be its own native 
    presentation (wrap + animate *your* views, `04`); effects (`<Fx>`) are `55`. **fx wraps
    any UI kit and never ships `<Toast>`/`<Button>`/`<Card>`** — the semantic layer is
    `preset`/`feedback` (`56`).
-2. **`FxView`: `preset` (platform-idiomatic) + `motion` (a map of mounted states) + `effect`
-   + `transition`.** `motion`'s keys are dev-named states, *not* lifecycle phases (those are
-   `FxPresence`); same prop name, different typed map. `effect` renders **behind** the content
-   in V1 (decoration attached to it, lifting under the same transform); an on-top overlay is a
-   future composition decision. Shipped + device-verified (U12-002, 2026-06-21).
+2. **`FxView` has mutually exclusive state and animation modes initially.** State mode uses
+   `preset` + a mounted-state `motion` map + `transition`. Animation mode binds one
+   `FxAnimationProgram`. Both modes may accept an `EffectStack`, rendered behind content in the
+   current composition. The phase-only mode is prototype compatibility syntax and must not freeze
+   the general surface.
 3. **`FxPressable` is its own component** — it owns the press recognizer/cancellation/events,
    not just motion, so folding it into `FxView` would make a kitchen sink. (Shared native
    base internally; clear public API.)
 4. **`FxGroup`/`FxItem` is the only honest compound** — each item contributes a real native
    glass surface; `FxItem` is JS-only (no native view of its own), the glass is the surface and
    the system merges siblings. Shipped + device-verified (U14-001, 2026-06-22).
-5. **Scoped props** — `state` only on `FxView`, `feedback` only on `FxPressable`; wrap any
-   children into one managed wrapper, no per-child motion (`33`/`05`).
+5. **Scoped props** — `state` and `animation` belong to `FxView` and are initially mutually
+   exclusive; `feedback` belongs to `FxPressable`. Every content mode wraps all children into one
+   managed wrapper, with no per-child motion (`33`/`05`).
 6. **`FxGroup` morph scope is glass-only in V1.** Cross-item morph is supported only for
    the `material` (glass) effect, via the system glass container on iOS 26+ (the UIKit
    container effect; mechanics in `structure.ios.md`).
@@ -98,10 +142,12 @@ and the system merges the sibling surfaces; the item need not be its own native 
 - **`FxView` state vocabulary** — **resolved.** Ratified as `idle` · `selected` for `lift` (DOC-005); shipped + device-verified (U12-001, 2026-06-21). The per-platform `lift` `MotionSpec` defaults are seeded and diverged per the law: iOS `scale 1.03` + `translateY -3pt`, Android `scale 1.04` + `translateY -6dp` (density-scaled). Provisional magnitudes, tuned at the device gate; mechanics in `structure.{ios,android}.md`. (MOT-001 shipped only the `transient` presence catalog; this is the first `FxView` state entry.)
 - **`FxPressable` `feedback` values** — **resolved.** Ratified as `native` (DOC-005); shipped + device-verified (U13-001, 2026-06-20). The per-platform realization: iOS a scale/opacity press-in spring; Android a full-cover material ripple driven via the container's pressed-state path (the shared `FxPressHandler` FSM owns gesture arbitration). Mechanics in `structure.{ios,android}.md`.
 - **`FxGroup` morph scope** — **resolved (DOC-006, 2026-06-10).** Glass-only in V1; system-owned merge contract. See Decision 6 above. Shipped + device-verified (U14-001, 2026-06-22): iOS 26 sibling glass morphs through the UIKit container; Android renders individual material (no morph), the ratified shape-native divergence.
-- Native mechanics (the managed wrapper, state handshake) are `open` in `33`/`34`/`35`.
+- The phase prototype remains useful device evidence, but its gate no longer decides the public
+  architecture. The program runtime tasks generalize it across content and effect targets (`37`).
 
 ## Sources
 
 - `50` (the layers + scoped prop language), `54` (FxPresence — presence sibling), `55`
   (`<Fx>` effects + interactive surface), `41` (`fx.motion`/`MotionSpec`, the law + fallback),
-  `56` (`preset`/`feedback`), `21` (glass morph → `FxGroup`/`FxItem`), `40` (the state channel).
+  `58` (the animation surface), `56` (`preset`/`feedback`), `21` (glass morph →
+  `FxGroup`/`FxItem`), and `40` (the state channel).

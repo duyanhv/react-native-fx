@@ -9,8 +9,8 @@ template, the fan-out protocol. This is the local map.
 ## What this folder owns
 
 The **semantics** of motion — now a peer domain of Effects, because fx owns its engine.
-The agnostic animatable vocabulary, the reactive/transition channel, and the
-presence/lifecycle contract.
+The agnostic animatable vocabulary, reactive/transition channel, presence/lifecycle contract,
+and user-authored animation-program algebra.
 
 Out of scope, the boundary: **the engine that executes motion lives in `4-runtime`**
 (shadow/layout `33`, driver `34`, view-state `35`); **per-platform animation mechanics
@@ -36,12 +36,13 @@ mechanism.
 | 40 | motion-reactivity-and-data-flow | regimes A/B/C; the reactive/transition channel | researched |
 | 41 | motion-vocabulary | the agnostic animatable primitives + the law | researched |
 | 42 | presence-and-lifecycle | enter/hold/exit; the presence preset catalog | researched (semantics) |
+| 43 | animation-program | sequence/parallel/keyframes/repeat semantics | researched · implementation pending |
 
 ## Feeds
 
-- **Consumes ←** `0-spine/00` (the law), `0-spine/02` (the IR + `kind:'driver'`).
-- **Feeds →** `4-runtime` (`33`/`34`/`35`, the engine that executes), `1-surface`
-  (`54`/`55`, the API), `5-realization` (per-platform animation mechanics).
+- **Consumes ←** `0-spine/00` (the law), `0-spine/02` (leaf drivers), `0-spine/06` (plan IR).
+- **Feeds →** `4-runtime` (`33`–`37`, the engine/compiler), `1-surface`
+  (`54`/`55`/`58`, the API), `5-realization` (per-platform animation mechanics).
 
 ## Open research targets
 
@@ -52,6 +53,8 @@ mechanism.
   feel on device.
 - **Motion in the manifest — done.** `0-spine/02` carries the single `motion` driver
   node; presence / `appear` / `dismiss` are orchestrations over it, **not** nodes.
+- **`43`** — first program algebra is ratified; implement effect targeting, exact platform
+  lowering, and the mixed content/effect device matrix through `37`.
 - ~~Should the data-flow contract promote from `40` to `0-spine`?~~ **Resolved:** no —
   `0-spine/04` now owns the *static* ownership boundaries; `40` keeps the *dynamic*
   contract (regimes, targets/frames/events) as its consequence. No promotion.

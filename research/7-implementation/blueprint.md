@@ -111,7 +111,7 @@ This document defines the strict, build-ordered sequence for the `react-native-f
 ### Unit 11: `fx.effect.*` builder + `EffectStack` composition
 *   **Contract:** `55`, `50`, `02`
 *   **Precedent (battle-tested):** the shipped `fx.motion.*` / `fx.source.*` builder namespaces (one-to-one builder → type).
-*   **Decision + flip-trigger:** **fx-original design.** Add the third builder namespace `fx.effect.*` (`.mesh` / `.glass` / `.glow` / `.blur` / `.animate` / `.defaults`) producing an immutable `EffectStack` (`EffectStep[]` + per-step / stack `Transition`), consumed by `<Fx effect={stack}>` — one component, one bridge crossing, layers as config not children (`55` Decisions 1/2/6/8). → *Flip-trigger: a real multi-layer use case the value-semantics stack cannot express → revisit the `Fx.Stack` JSX compound (SURF-008).*
+*   **Decision + flip-trigger (reframed DOC-036):** **fx-original design.** `fx.effect.*` produces immutable static visual topology with stable effect keys. The shipped `.animate`/`.defaults` timing records are inert prototype residue and migrate to `fx.animation.*`; they are not part of the final effect-stack contract. One component and one data prop remain; no config-child compound. → *Flip-trigger: a real multi-layer use case the value-semantics stack cannot express → revisit only the topology representation, not the rejected config-child compound.*
 *   **Explicit Reject:** `Fx.Stack` / `Fx.Layer` JSX compound (DEF-004 / SURF-008); `motion` as an `EffectStep.node` (visual-only, `55` Decision 2).
 *   **Shape · phase:** `src/fx.ts` (`effect` namespace) + `src/effects/stack.ts` · **Surface**
 *   **Depends on:** Unit 10
@@ -122,6 +122,10 @@ This document defines the strict, build-ordered sequence for the `react-native-f
 *   **Decision + flip-trigger:** **mimic** the `FxPresence` shape. `FxView` wraps content in one managed wrapper and animates transform/opacity between mounted `state`s via the content driver; props `state` / `preset` / `motion` / `transition` (V1); V1 `lift` state preset, `idle` / `selected` vocab (DOC-005). Wires the `onFxStateChange` native dispatcher (now wired, U12-001). → *Flip-trigger: none.* **`effect` is split to U12-002** — effect decoration attached to content, a distinct ownership problem (z-order, clipping, composition position, hosted-vs-expo-view relative to the host).
 *   **Explicit Reject:** per-child motion (`57` Decision 5); animating flow layout (`04` Decision 2).
 *   **Shape · phase (as-built, U12-001):** the `Surface` note was stale — `FxView` is a **native unit**. `src/surface/FxView.tsx` over a new `FxStateView` content host (iOS + Android, over `FxNativeView`, no Metal — reuses the `FxPressableView` wrapper pattern + `FxAnimationDriver`) driven by `FxStateViewCoordinator`'s N-state FSM, with the `onFxStateChange` settle/interrupt dispatcher. · **Surface + native**
+*   **Phase prototype (DEF-022, headless-built):** `FxPhaseView` / `FxPhaseCoordinator` prove a
+    content-only completion chain, generation guards, retarget, lifecycle parking, and reduced
+    motion. `FxPhaseSequence` and `onFxPhaseChange` are compatibility inputs, not the final API.
+    Phase P generalizes the proof into `FxAnimationProgram` across content and keyed effects.
 *   **Depends on:** Unit 4, Unit 6, Unit 10
 
 ### Unit 13: `FxPressable` — native press feedback
@@ -151,7 +155,8 @@ This document defines the strict, build-ordered sequence for the `react-native-f
 *   **Scope:** the fx-owned scroll tier — an iOS SwiftUI `ScrollView` with per-item `.scrollTransition` and an Android native scroll container that maps `onScrollChanged` offset to opacity/scale. Both drive fx-owned effect tiles (rule #4), not arbitrary RN content. The scroll *is* the clock; at rest nothing advances. The ambient-RN-scroll best-effort tier is deferred as its own cross-platform capability.
 *   **Code:** manifest `source` node (`src/manifest/manifest.ts`); JS `src/source/` (`fx.source.scroll`), `src/surface/FxScroll.tsx` (the `Fx` namespace object + `FxScroll`), `src/runtime/FxScrollView.{tsx,web.tsx}`; iOS `ios/FxScrollView.swift` (persistent `UIHostingController`) + `ios/FxScrollRootView.swift`; Android `android/…/FxScrollView.kt`.
 *   **Source doc:** `02 §Decision 14` (node), `40 §Decision 7` (Escaping-regime-C route 1), `50 §Decision 9` (surface), `structure.{ios,android}.md §source`.
-*   **Enables:** the ambient-RN-scroll best-effort tier; the `clock` driver sibling (`02 §Decision 14`, still unbuilt — DOC-025).
+*   **Enables:** the ambient-RN-scroll best-effort tier and a native source leaf that a later
+    presentation program may bind without moving frames through JavaScript.
 
 ### Addendum A2: `controlled` mode — view-ref imperative uniform writes
 *   **Shipped by:** DEF-020 (merged + device-spiked 2026-06-15).
@@ -198,3 +203,98 @@ This document defines the strict, build-ordered sequence for the `react-native-f
 *   **Code:** `ios/FxSurfaceView.swift`, `ios/FxAnimationDriver.swift`, `ios/FxPresenceCoordinator.swift` (+ Android siblings).
 *   **Source doc:** `31 §Idempotent teardown` (+ `§The content-motion runtime`), `35` (the mid-exit teardown edge).
 *   **Enables:** the verified `shouldBeRecycled() = false` opt-out (`31 §Recycling`) means no per-view reset hook is needed; the order holds if recycling is ever forced on.
+
+---
+
+## Phase P: Native presentation programs
+
+*This phase is the new architecture center. It turns platform-native primitives into a user-authored
+cross-platform chain without moving frames through JavaScript. The capability manifest supplies
+leaves; `FxPresentationPlan` supplies temporal structure; each native compiler produces specialized
+execution islands. iOS and Android build as peers from the same contract.*
+
+### Unit 16: Program IR, builder, and normalization
+
+*   **Task:** DEF-029.
+*   **Contract:** `06`, `43`, `58`, `02`.
+*   **Decision:** **fx-original design.** Add immutable `fx.animation.*` builders for `to`,
+    `keyframes`, `delay`, `marker`, `sequence`, `parallel`, and `repeat`; normalize to a versioned
+    `FxPresentationPlan`; validate the five content channels, static-origin/measured-travel rules,
+    marker ordering, write conflicts, and finite/reversible properties in TypeScript.
+*   **Explicit reject:** callbacks in the graph, platform type names, arbitrary child selectors,
+    per-frame JavaScript, and spring duration fabrication.
+*   **Proof:** pure TypeScript tests for value semantics, canonical paths, validation, final-state
+    reduction, serialization, and phase-compatibility normalization.
+*   **Depends on:** DOC-036.
+
+### Unit 17: Native compiler core and coordinator
+
+*   **Task:** DEF-030.
+*   **Contract:** `36`, `37`, `31`, `51`.
+*   **Decision:** **fx-original design over proven coordinator patterns.** Decode the plan with
+    Expo `Record`s; add `FxTargetRegistry`, `FxProgramCompiler`, `FxProgramCoordinator`, and a fake
+    `FxExecutionIsland` test seam. Bind atomically and guard every callback by generation, node,
+    and cancellation reason.
+*   **Explicit reject:** JSI/C++, `SharedObject`, a JavaScript scheduler, and one giant universal
+    timeline.
+*   **Proof:** Swift/Kotlin hostless coordinator and compiler tests, Expo decode/build gates, and
+    synchronous-callback cancellation cases.
+*   **Depends on:** Unit 16.
+
+### Unit 18: Peer content backends
+
+*   **Task:** DEF-031.
+*   **Contract:** `37`, `34`, `33`, `structure.{ios,android}` presentation-program sections.
+*   **Decision:** **adapt platform primitives.** iOS combines the existing spring driver,
+    `UIViewPropertyAnimator`, Core Animation keyframes/groups, and dependency scheduling. Android
+    combines `SpringAnimation`, `ObjectAnimator`/`PropertyValuesHolder`, timed-only `AnimatorSet`
+    optimization, and dependency scheduling. Android captures spring value/velocity through update
+    listeners and corrects the shared state/reveal driver lifecycle in this unit.
+*   **Explicit reject:** pausing the iOS React Native carrier layer with hierarchical layer time;
+    treating Android `AnimatorSet` as the universal scheduler; no-op spring lifecycle pause.
+*   **Proof:** device matrix for target, keyframes, mixed spring+tween, parallel barrier, repeat,
+    retarget, background/detach resume, reduce-motion changes, touch, and JS-thread stall.
+*   **Depends on:** Unit 17 and the shipped managed wrapper/driver.
+
+### Unit 19: Keyed effect targets and uniform islands
+
+*   **Task:** DEF-032.
+*   **Contract:** `55`, `20`–`24`, `37`, `structure.{ios,android}`.
+*   **Decision:** **adapt each renderer behind one typed target-writer protocol.** Add stable effect
+    keys, manifest-backed channel typing, batched frame commits, and one native uniform timeline
+    per compiled island. The first slice binds one backed keyed effect target per surface; it does
+    not claim a multi-layer compositor. Remove the unpublished inert `.animate()`/`.defaults()`
+    records here. Current plain-View Android renderers remain first-class; Compose is used only for
+    an effect tree it actually owns.
+*   **Explicit reject:** array-index addressing, arbitrary shader strings as untyped channels,
+    remounting an effect per frame, and expanding `EffectStack.animate()`.
+*   **Proof:** native writer tests plus device proof for numeric/color/vector targets, missing-key
+    rejection, loop parking, off-window idle, and one commit per frame.
+*   **Depends on:** Units 16–18 and one backed effect target registration path.
+
+### Unit 20: Public binding, presence, and migration
+
+*   **Task:** DEF-033.
+*   **Contract:** `50`, `54`, `57`, `58`, `40`.
+*   **Decision:** **fx-original surface.** Add `animation={{program,trigger}}` and
+    `onAnimationEvent` to `FxView`/`<Fx>`; keep state and program mode mutually exclusive; compile
+    presence enter/exit through the same runtime; migrate the phase prototype; require the inert
+    effect timing path to be absent before binding ships.
+*   **Explicit reject:** one prop per native primitive, public SwiftUI/Compose names, internal leaf
+    completion events, and implicit state/program channel precedence.
+*   **Proof:** TypeScript exclusivity/typing tests, native registration/build gates, migration
+    tests, and state/presence/press/reveal regressions.
+*   **Depends on:** Units 16–19.
+
+### Unit 21: Mixed-domain verification and optimization
+
+*   **Task:** DEF-033.
+*   **Contract:** `06 §Cross-domain synchronization`, `37 §Test architecture`.
+*   **Decision:** start with independent native islands plus semantic barriers. Promote a subtree
+    to one logical-time effect-frame island only when exact alignment is declared and device proof
+    shows the independent path is insufficient.
+*   **Explicit reject:** two clocks presented as frame-exact without proof and compiler-template
+    caching before correctness profiling.
+*   **Proof:** content+effect alignment, rapid retrigger, live reduce-motion change, app lifecycle,
+    JS-thread stall, and performance traces on both platforms.
+*   **Depends on:** Unit 20.
